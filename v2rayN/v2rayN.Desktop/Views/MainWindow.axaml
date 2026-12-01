@@ -8,7 +8,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:resx="clr-namespace:ServiceLib.Resx;assembly=ServiceLib"
     xmlns:vms="clr-namespace:ServiceLib.ViewModels;assembly=ServiceLib"
-    Title="Odin v2rayN"
+    Title="Odin V2rayN"
     Width="1200"
     Height="800"
     MinWidth="600"
@@ -18,13 +18,14 @@
     ShowInTaskbar="True"
     WindowStartupLocation="CenterScreen"
     mc:Ignorable="d">
+    <Window.Styles>
+        <Style Selector="ContentControl.fullSpan">
+            <Setter Property="Grid.ColumnSpan" Value="3" />
+        </Style>
+    </Window.Styles>
     <dialogHost:DialogHost CloseOnClickAway="True" DisableOpeningAnimation="True">
         <DockPanel>
-            <DockPanel
-                Margin="{StaticResource Margin8}"
-                DockPanel.Dock="Top"
-                x:CompileBindings="False"
-                IsVisible="{Binding !Content.DataContext.IsMinimalUi, ElementName=tabProfiles, FallbackValue=False}">
+            <DockPanel Margin="{StaticResource Margin8}" DockPanel.Dock="Top">
                 <ContentControl x:Name="conTheme" DockPanel.Dock="Right" />
                 <Menu Margin="{StaticResource Margin4}">
                     <MenuItem Header="{x:Static resx:ResUI.menuServers}">
@@ -122,7 +123,11 @@
                 x:Name="gridMain"
                 ColumnDefinitions="1*,10,1*"
                 IsVisible="False">
-                <ContentControl x:Name="tabProfiles" Grid.Column="0" />
+                <ContentControl
+                    x:Name="tabProfiles"
+                    Grid.Column="0"
+                    x:CompileBindings="False"
+                    Classes.fullSpan="{Binding Content.DataContext.IsMinimalUi, ElementName=tabProfiles, FallbackValue=True}" />
                 <GridSplitter
                     x:Name="gridSplitter"
                     Grid.Column="1"
