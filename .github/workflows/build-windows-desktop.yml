@@ -21,16 +21,42 @@ jobs:
         run: |
           dotnet publish v2rayN/v2rayN.Desktop/v2rayN.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish/v2rayN-win-x64
 
-      - name: Download Xray-core (win-64)
+      - name: Download Cores (Xray, sing-box, mihomo)
         shell: pwsh
         run: |
-          $xrayDir = "./publish/v2rayN-win-x64/bin/xray"
+          $binDir = "./publish/v2rayN-win-x64/bin"
+
+          # 1. Xray-core
+          $xrayDir = "$binDir/xray"
           New-Item -ItemType Directory -Force -Path $xrayDir | Out-Null
-          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/XTLS/Xray-core/releases/latest"
-          $asset = $release.assets | Where-Object { $_.name -eq "Xray-windows-64.zip" } | Select-Object -First 1
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "xray.zip"
+          $xrayRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/XTLS/Xray-core/releases/latest"
+          $xrayAsset = $xrayRelease.assets | Where-Object { $_.name -eq "Xray-windows-64.zip" } | Select-Object -First 1
+          Invoke-WebRequest -Uri $xrayAsset.browser_download_url -OutFile "xray.zip"
           Expand-Archive -Path "xray.zip" -DestinationPath $xrayDir -Force
           Remove-Item "xray.zip"
+
+          # 2. sing-box
+          $sbDir = "$binDir/sing_box"
+          New-Item -ItemType Directory -Force -Path $sbDir | Out-Null
+          $sbRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/SagerNet/sing-box/releases/latest"
+          $sbAsset = $sbRelease.assets | Where-Object { $_.name -match "sing-box-.*-windows-amd64\.zip$" } | Select-Object -First 1
+          Invoke-WebRequest -Uri $sbAsset.browser_download_url -OutFile "sb.zip"
+          Expand-Archive -Path "sb.zip" -DestinationPath "./sb_tmp" -Force
+          Get-ChildItem -Path "./sb_tmp" -Recurse -Filter "sing-box.exe" | Move-Item -Destination "$sbDir/sing-box.exe" -Force
+          Remove-Item "sb.zip", "./sb_tmp" -Recurse -Force
+
+          # 3. mihomo
+          $mihomoDir = "$binDir/mihomo"
+          New-Item -ItemType Directory -Force -Path $mihomoDir | Out-Null
+          $mihomoRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
+          $mihomoAsset = $mihomoRelease.assets | Where-Object { $_.name -match "mihomo-windows-amd64-v.*\.zip$" -and $_.name -notmatch "compatible|go" } | Select-Object -First 1
+          if (-not $mihomoAsset) {
+            $mihomoAsset = $mihomoRelease.assets | Where-Object { $_.name -match "mihomo-windows-amd64-compatible-.*\.zip$" } | Select-Object -First 1
+          }
+          Invoke-WebRequest -Uri $mihomoAsset.browser_download_url -OutFile "mihomo.zip"
+          Expand-Archive -Path "mihomo.zip" -DestinationPath "./mihomo_tmp" -Force
+          Get-ChildItem -Path "./mihomo_tmp" -Filter "*.exe" | Move-Item -Destination "$mihomoDir/mihomo.exe" -Force
+          Remove-Item "mihomo.zip", "./mihomo_tmp" -Recurse -Force
 
       - name: Zip Package
         shell: pwsh
