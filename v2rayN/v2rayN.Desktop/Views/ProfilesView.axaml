@@ -17,9 +17,9 @@
     <UserControl.Resources>
         <conv:DelayColorConverter x:Key="DelayColorConverter" />
     </UserControl.Resources>
-    <Grid>
-        <DockPanel>
-            <WrapPanel Margin="2" DockPanel.Dock="Top">
+    <Grid HorizontalAlignment="Stretch">
+        <DockPanel HorizontalAlignment="Stretch">
+            <WrapPanel Margin="4" DockPanel.Dock="Top">
                 <ListBox
                     x:Name="lstGroup"
                     Margin="{StaticResource MarginLr4}"
@@ -41,9 +41,10 @@
                     </ListBox.ContextMenu>
                 </ListBox>
 
-                <StackPanel Orientation="Horizontal">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Button
                         x:Name="btnEditSub"
+                        IsVisible="{Binding !IsMinimalUi}"
                         Margin="{StaticResource MarginLr4}"
                         Classes="IconButton Success"
                         ToolTip.Tip="{x:Static resx:ResUI.menuSubEdit}">
@@ -63,6 +64,7 @@
 
                     <TextBox
                         x:Name="txtServerFilter"
+                        IsVisible="{Binding !IsMinimalUi}"
                         Width="200"
                         Margin="{StaticResource MarginLr4}"
                         VerticalContentAlignment="Center"
@@ -71,6 +73,7 @@
 
                     <Button
                        x:Name="btnAutofitColumnWidth"
+                       IsVisible="{Binding !IsMinimalUi}"
                        Margin="{StaticResource MarginLr4}"
                        Classes="IconButton Success"
                        ToolTip.Tip="{x:Static resx:ResUI.menuProfileAutofitColumnWidth}">
@@ -90,6 +93,7 @@
                     </Button>
                     <Button
                         x:Name="menuMixedTestServer"
+                        IsVisible="{Binding !IsMinimalUi}"
                         Margin="{StaticResource MarginLr4}"
                         Classes="IconButton Success"
                         ToolTip.Tip="{x:Static resx:ResUI.menuMixedTestServer}">
@@ -104,7 +108,7 @@
                         Command="{Binding RealSpeedTestAllCmd}"
                         ToolTip.Tip="Odin Real Speedtest (All)">
                         <Button.Content>
-                            <TextBlock FontSize="14" Text="⚡" />
+                            <PathIcon Data="{StaticResource building_ping}" />
                         </Button.Content>
                     </Button>
 
@@ -120,13 +124,18 @@
             </WrapPanel>
 
             <!-- Minimal UI (v2rayNG Card Layout) -->
-            <ScrollViewer IsVisible="{Binding IsMinimalUi}" Padding="8">
-                <ItemsControl ItemsSource="{Binding ProfileItems}">
+            <ScrollViewer
+                IsVisible="{Binding IsMinimalUi}"
+                HorizontalAlignment="Stretch"
+                HorizontalScrollBarVisibility="Disabled"
+                Padding="8">
+                <ItemsControl ItemsSource="{Binding ProfileItems}" HorizontalAlignment="Stretch">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border
                                 Margin="0,4"
                                 Padding="12,10"
+                                HorizontalAlignment="Stretch"
                                 Background="{DynamicResource SemiColorFill0}"
                                 BorderBrush="{DynamicResource SemiColorBorder}"
                                 BorderThickness="1"
@@ -176,14 +185,14 @@
                                             Command="{Binding DataContext.SetDefaultServerByItemCmd, ElementName=Root}"
                                             CommandParameter="{Binding}"
                                             ToolTip.Tip="Connect / Set Active">
-                                            <TextBlock FontSize="13" Text="▶" />
+                                            <PathIcon Data="{StaticResource SemiIconPlay}" Width="16" Height="16" />
                                         </Button>
                                         <Button
                                             Classes="IconButton Success"
                                             Command="{Binding DataContext.RealSpeedTestSingleCmd, ElementName=Root}"
                                             CommandParameter="{Binding}"
                                             ToolTip.Tip="Real Speedtest">
-                                            <TextBlock FontSize="14" Text="⚡" />
+                                            <PathIcon Data="{StaticResource SemiIconBolt}" Width="16" Height="16" />
                                         </Button>
                                         <Button
                                             Classes="IconButton Success"
