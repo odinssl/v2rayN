@@ -42,6 +42,9 @@ public partial class ProfilesViewModel : MyReactiveObject
     [Reactive]
     public partial string ServerFilter { get; set; }
 
+    [Reactive]
+    public partial bool IsMinimalUi { get; set; }
+
     #endregion ObservableCollection
 
     #region Menu
@@ -75,6 +78,15 @@ public partial class ProfilesViewModel : MyReactiveObject
     public ReactiveCommand<RxVoid, RxVoid> SortServerResultCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> RemoveInvalidServerResultCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> FastRealPingCmd { get; }
+
+    //minimal ui & real speedtest
+    public ReactiveCommand<RxVoid, RxVoid> ToggleMinimalUiCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> RealSpeedTestAllCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> RealSpeedTestSingleCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> SetDefaultServerByItemCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> EditServerByItemCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> ShareServerByItemCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> RemoveServerByItemCmd { get; }
 
     //servers export
     public ReactiveCommand<RxVoid, RxVoid> Export2ClientConfigCmd { get; }
@@ -202,6 +214,50 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             await RemoveInvalidServerResult();
         });
+
+        //minimal ui & real speedtest
+        ToggleMinimalUiCmd = ReactiveCommand.Create(() =>
+        {
+            IsMinimalUi = !IsMinimalUi;
+        });
+        RealSpeedTestAllCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await RunRealSpeedTestAllAsync();
+        });
+        RealSpeedTestSingleCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
+        {
+            await RunRealSpeedTestSingleAsync(item);
+        });
+        SetDefaultServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
+        {
+            if (item != null) await SetDefaultServer(item.IndexId);
+        });
+        EditServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
+        {
+            if (item != null)
+            {
+                SelectedProfile = item;
+                await EditServerAsync();
+            }
+        });
+        ShareServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
+        {
+            if (item != null)
+            {
+                SelectedProfile = item;
+                await ShareServerAsync();
+            }
+        });
+        RemoveServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
+        {
+            if (item != null)
+            {
+                SelectedProfile = item;
+                SelectedProfiles = [item];
+                await RemoveServerAsync();
+            }
+        });
+
         //servers export
         Export2ClientConfigCmd = ReactiveCommand.CreateFromTask(async () =>
         {
@@ -764,6 +820,34 @@ public partial class ProfilesViewModel : MyReactiveObject
     public void ServerSpeedtestStop()
     {
         _speedtestService?.ExitLoop();
+    }
+
+    private SpeedtestService GetOrCreateSpeedtestService()
+    {
+        _speedtestService ??= new SpeedtestService(_config, async (SpeedTestResult result) =>
+        {
+            RxSchedulers.MainThreadScheduler.Schedule(() =>
+            {
+                _ = SetSpeedTestResult(result);
+            });
+            await Task.CompletedTask;
+        });
+        return _speedtestService;
+    }
+
+    public async Task RunRealSpeedTestSingleAsync(ProfileItemModel? item)
+    {
+        if (item == null || item.IndexId.IsNullOrEmpty()) return;
+        var profile = await ConfigDbQuery.GetProfileItem(item.IndexId);
+        if (profile == null) return;
+        await GetOrCreateSpeedtestService().RunRealSpeedTestAsync([profile], 1);
+    }
+
+    public async Task RunRealSpeedTestAllAsync()
+    {
+        var lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort).ToList()));
+        if (lstSelected is null || lstSelected.Count <= 0) return;
+        await GetOrCreateSpeedtestService().RunRealSpeedTestAsync(lstSelected, 2);
     }
 
     private async Task Export2ClientConfigAsync(bool blClipboard)
