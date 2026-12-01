@@ -43,7 +43,7 @@ public partial class ProfilesViewModel : MyReactiveObject
     public partial string ServerFilter { get; set; }
 
     [Reactive]
-    public partial bool IsMinimalUi { get; set; } = true;
+    public partial bool IsMinimalUi { get; set; }
 
     #endregion ObservableCollection
 
@@ -107,6 +107,7 @@ public partial class ProfilesViewModel : MyReactiveObject
     public ProfilesViewModel()
     {
         _config = ConfigTextHandler.Config;
+        IsMinimalUi = true;
 
         #region WhenAnyValue && ReactiveCommand
 
@@ -224,9 +225,9 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             await RunRealSpeedTestAllAsync();
         });
-        RealSpeedTestSingleCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
+        RealSpeedTestSingleCmd = ReactiveCommand.Create<ProfileItemModel>(item =>
         {
-            await RunRealSpeedTestSingleAsync(item);
+            _ = RunRealSpeedTestSingleAsync(item);
         });
         SetDefaultServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
         {
