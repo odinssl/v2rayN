@@ -20,7 +20,10 @@
     mc:Ignorable="d">
     <dialogHost:DialogHost CloseOnClickAway="True" DisableOpeningAnimation="True">
         <DockPanel>
-            <DockPanel Margin="{StaticResource Margin8}" DockPanel.Dock="Top">
+            <DockPanel
+                Margin="{StaticResource Margin8}"
+                DockPanel.Dock="Top"
+                IsVisible="{Binding !Content.DataContext.IsMinimalUi, ElementName=tabProfiles, FallbackValue=False}">
                 <ContentControl x:Name="conTheme" DockPanel.Dock="Right" />
                 <Menu Margin="{StaticResource Margin4}">
                     <MenuItem Header="{x:Static resx:ResUI.menuServers}">
@@ -122,8 +125,12 @@
                 <GridSplitter
                     x:Name="gridSplitter"
                     Grid.Column="1"
-                    HorizontalAlignment="Stretch" />
-                <DockPanel x:Name="tabDockPanel" Grid.Column="2">
+                    HorizontalAlignment="Stretch"
+                    IsVisible="{Binding !Content.DataContext.IsMinimalUi, ElementName=tabProfiles, FallbackValue=False}" />
+                <DockPanel
+                    x:Name="tabDockPanel"
+                    Grid.Column="2"
+                    IsVisible="{Binding !Content.DataContext.IsMinimalUi, ElementName=tabProfiles, FallbackValue=False}">
                     <TabStrip
                         x:Name="tabStripH"
                         Margin="{StaticResource MarginLr8}"
