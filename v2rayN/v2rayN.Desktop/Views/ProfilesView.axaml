@@ -127,7 +127,6 @@
             <ListBox
                 IsVisible="{Binding IsMinimalUi}"
                 HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Stretch"
                 Background="Transparent"
                 BorderThickness="0"
                 ItemsSource="{Binding ProfileItems}"
