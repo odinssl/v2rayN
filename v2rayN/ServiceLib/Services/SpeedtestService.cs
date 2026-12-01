@@ -658,4 +658,110 @@ public class SpeedtestService(Config config, Func<SpeedTestResult, Task> updateF
     {
         await _updateFunc?.Invoke(new() { IndexId = indexId, IpInfo = ip });
     }
+
+    public async Task RunRealSpeedTestAsync(List<ProfileItem> selecteds, int concurrency = 2, CancellationToken ct = default)
+    {
+        var lstSelected = await GetClearItem(ESpeedActionType.Speedtest, selecteds);
+        var parallelOptions = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = Math.Max(1, concurrency),
+            CancellationToken = ct,
+        };
+
+        await Parallel.ForEachAsync(lstSelected, parallelOptions, async (it, innerCt) =>
+        {
+            ProcessService? processService = null;
+            try
+            {
+                await UpdateFunc(it.IndexId, "", "Starting...");
+                processService = await CoreManager.Instance.LoadCoreConfigSpeedtest(it);
+                if (processService is null)
+                {
+                    await UpdateFunc(it.IndexId, "", "FAILED: Core");
+                    return;
+                }
+
+                await Task.Delay(350, innerCt);
+                using var handler = HttpClientHelper.CreateProxySocketsHttpHandler(it.Port, new());
+                handler.ConnectTimeout = TimeSpan.FromSeconds(12);
+                using var client = new HttpClient(handler, false) { Timeout = TimeSpan.FromSeconds(35) };
+
+                await UpdateFunc(it.IndexId, "", "Testing DL...");
+                var dlMbps = await MeasureDownloadMbpsAsync(client, innerCt);
+                if (dlMbps < 0)
+                {
+                    await UpdateFunc(it.IndexId, "", "FAILED: DL");
+                    return;
+                }
+
+                var dlStr = dlMbps.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                await UpdateFunc(it.IndexId, "", $"DL: {dlStr} | UL...");
+                var ulMbps = await MeasureUploadMbpsAsync(client, innerCt);
+                var ulStr = Math.Max(0, ulMbps).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+
+                ProfileExManager.Instance.SetTestSpeed(it.IndexId, (decimal)dlMbps);
+                await UpdateFunc(it.IndexId, "", $"DL: {dlStr} | UL: {ulStr} Mbps");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await UpdateFunc(it.IndexId, "", ResUI.SpeedtestingSkip);
+            }
+            catch
+            {
+                await UpdateFunc(it.IndexId, "", "FAILED: Error");
+            }
+            finally
+            {
+                if (processService != null) await processService.StopAsync();
+            }
+        });
+    }
+
+    private static async Task<double> MeasureDownloadMbpsAsync(HttpClient client, CancellationToken ct)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://speed.cloudflare.com/__down?bytes=2000000");
+            req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0");
+            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!resp.IsSuccessStatusCode) return -1;
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+            var buffer = new byte[16384];
+            long totalRead = 0;
+            var sw = Stopwatch.StartNew();
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer, ct);
+                if (read == 0) break;
+                totalRead += read;
+            }
+            sw.Stop();
+            return totalRead >= 32768 && sw.Elapsed.TotalSeconds > 0
+                ? (totalRead * 8.0) / (sw.Elapsed.TotalSeconds * 1_000_000.0)
+                : -1;
+        }
+        catch { return -1; }
+    }
+
+    private static async Task<double> MeasureUploadMbpsAsync(HttpClient client, CancellationToken ct)
+    {
+        try
+        {
+            var payload = new byte[262144];
+            Array.Fill(payload, (byte)0x41);
+            using var content = new ByteArrayContent(payload);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+            using var req = new HttpRequestMessage(HttpMethod.Post, "https://speed.cloudflare.com/__up") { Content = content };
+            req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0");
+
+            var sw = Stopwatch.StartNew();
+            using var resp = await client.SendAsync(req, ct);
+            sw.Stop();
+            return resp.IsSuccessStatusCode && sw.Elapsed.TotalSeconds > 0
+                ? (payload.Length * 8.0) / (sw.Elapsed.TotalSeconds * 1_000_000.0)
+                : 0;
+        }
+        catch { return 0; }
+    }
 }
