@@ -126,6 +126,7 @@
             <!-- Minimal UI (Full-Width Flat Row Layout) -->
             <ListBox
                 IsVisible="{Binding IsMinimalUi}"
+                Width="{Binding Bounds.Width, ElementName=Root}"
                 HorizontalAlignment="Stretch"
                 Background="Transparent"
                 BorderThickness="0"
