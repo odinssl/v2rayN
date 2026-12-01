@@ -43,7 +43,7 @@ public partial class ProfilesViewModel : MyReactiveObject
     public partial string ServerFilter { get; set; }
 
     [Reactive]
-    public partial bool IsMinimalUi { get; set; }
+    public partial bool IsMinimalUi { get; set; } = true;
 
     #endregion ObservableCollection
 
