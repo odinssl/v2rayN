@@ -2,26 +2,41 @@ name: release Windows desktop (Avalonia UI)
 
 on:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        required: false
-        type: string
-  push:
-    branches:
-      - master
-
-permissions:
-  contents: write
-  actions: read
 
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      target: windows
+  build-win-x64:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-  build-aot:
-    uses: ./.github/workflows/build.yml
-    with:
-      target: windows
-      isAot: true
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish v2rayN.Desktop (win-x64)
+        run: |
+          dotnet publish v2rayN/v2rayN.Desktop/v2rayN.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o ./publish/v2rayN-win-x64
+
+      - name: Download Xray-core (win-64)
+        shell: pwsh
+        run: |
+          $xrayDir = "./publish/v2rayN-win-x64/bin/xray"
+          New-Item -ItemType Directory -Force -Path $xrayDir | Out-Null
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/XTLS/Xray-core/releases/latest"
+          $asset = $release.assets | Where-Object { $_.name -eq "Xray-windows-64.zip" } | Select-Object -First 1
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "xray.zip"
+          Expand-Archive -Path "xray.zip" -DestinationPath $xrayDir -Force
+          Remove-Item "xray.zip"
+
+      - name: Zip Package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "./publish/v2rayN-win-x64/*" -DestinationPath "./v2rayN-windows-64.zip" -Force
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2rayN-windows-64
+          path: ./v2rayN-windows-64.zip
