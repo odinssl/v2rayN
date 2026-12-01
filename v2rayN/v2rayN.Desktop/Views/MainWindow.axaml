@@ -23,6 +23,7 @@
             <DockPanel
                 Margin="{StaticResource Margin8}"
                 DockPanel.Dock="Top"
+                x:CompileBindings="False"
                 IsVisible="{Binding !Content.DataContext.IsMinimalUi, ElementName=tabProfiles, FallbackValue=False}">
                 <ContentControl x:Name="conTheme" DockPanel.Dock="Right" />
                 <Menu Margin="{StaticResource Margin4}">
@@ -126,10 +127,12 @@
                     x:Name="gridSplitter"
                     Grid.Column="1"
                     HorizontalAlignment="Stretch"
+                    x:CompileBindings="False"
                     IsVisible="{Binding !Content.DataContext.IsMinimalUi, ElementName=tabProfiles, FallbackValue=False}" />
                 <DockPanel
                     x:Name="tabDockPanel"
                     Grid.Column="2"
+                    x:CompileBindings="False"
                     IsVisible="{Binding !Content.DataContext.IsMinimalUi, ElementName=tabProfiles, FallbackValue=False}">
                     <TabStrip
                         x:Name="tabStripH"
