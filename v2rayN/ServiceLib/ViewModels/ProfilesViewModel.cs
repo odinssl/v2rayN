@@ -840,14 +840,43 @@ public partial class ProfilesViewModel : MyReactiveObject
         if (item == null || item.IndexId.IsNullOrEmpty()) return;
         var profile = await ConfigDbQuery.GetProfileItem(item.IndexId);
         if (profile == null) return;
-        await GetOrCreateSpeedtestService().RunRealSpeedTestAsync([profile], 1);
+
+        try
+        {
+            var testTask = GetOrCreateSpeedtestService().RunRealSpeedTestAsync([profile], 1);
+            var completed = await Task.WhenAny(testTask, Task.Delay(TimeSpan.FromSeconds(25)));
+            if (completed != testTask)
+            {
+                item.Delay = -1;
+                item.DelayVal = "-1";
+                item.SpeedVal = "Failed";
+            }
+            else
+            {
+                await testTask;
+            }
+        }
+        catch
+        {
+            item.Delay = -1;
+            item.DelayVal = "-1";
+            item.SpeedVal = "Failed";
+        }
     }
 
     public async Task RunRealSpeedTestAllAsync()
     {
         var lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort).ToList()));
         if (lstSelected is null || lstSelected.Count <= 0) return;
-        await GetOrCreateSpeedtestService().RunRealSpeedTestAsync(lstSelected, 2);
+
+        try
+        {
+            var testTask = GetOrCreateSpeedtestService().RunRealSpeedTestAsync(lstSelected, 2);
+            await Task.WhenAny(testTask, Task.Delay(TimeSpan.FromSeconds(120)));
+        }
+        catch
+        {
+        }
     }
 
     private async Task Export2ClientConfigAsync(bool blClipboard)
