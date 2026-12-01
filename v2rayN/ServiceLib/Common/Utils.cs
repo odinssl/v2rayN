@@ -925,15 +925,15 @@ public class Utils
         try
         {
             return blFull
-                ? $"{Global.AppName} - V{GetVersionInfo()} - {RuntimeInformation.ProcessArchitecture}"
-                : $"{Global.AppName}/{GetVersionInfo()}";
+                ? $"Odin V2rayN - V{GetVersionInfo()} - {RuntimeInformation.ProcessArchitecture}"
+                : $"Odin V2rayN/{GetVersionInfo()}";
         }
         catch (Exception ex)
         {
             Logging.SaveLog(_tag, ex);
         }
 
-        return Global.AppName;
+        return "Odin V2rayN";
     }
 
     public static string GetVersionInfo()
