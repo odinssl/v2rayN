@@ -98,12 +98,126 @@
                         </Button.Content>
                     </Button>
 
+                    <Button
+                        Margin="{StaticResource MarginLr4}"
+                        Classes="IconButton Success"
+                        Command="{Binding RealSpeedTestAllCmd}"
+                        ToolTip.Tip="Odin Real Speedtest (All)">
+                        <Button.Content>
+                            <TextBlock FontSize="14" Text="⚡" />
+                        </Button.Content>
+                    </Button>
+
+                    <ToggleButton
+                        Margin="{StaticResource MarginLr4}"
+                        IsChecked="{Binding IsMinimalUi}"
+                        ToolTip.Tip="Switch Classic / Minimal UI">
+                        <TextBlock FontSize="12" Text="Minimal UI" />
+                    </ToggleButton>
+
                 </StackPanel>
 
             </WrapPanel>
 
+            <!-- Minimal UI (v2rayNG Card Layout) -->
+            <ScrollViewer IsVisible="{Binding IsMinimalUi}" Padding="8">
+                <ItemsControl ItemsSource="{Binding ProfileItems}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border
+                                Margin="0,4"
+                                Padding="12,10"
+                                Background="{DynamicResource SemiColorFill0}"
+                                BorderBrush="{DynamicResource SemiColorBorder}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Border
+                                        Grid.Column="0"
+                                        Width="4"
+                                        Margin="0,0,10,0"
+                                        Background="#22C55E"
+                                        CornerRadius="2"
+                                        IsVisible="{Binding IsActive}" />
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock
+                                                FontSize="14"
+                                                FontWeight="SemiBold"
+                                                Text="{Binding Remarks}" />
+                                            <Border
+                                                Padding="6,2"
+                                                Background="{DynamicResource SemiColorFill1}"
+                                                CornerRadius="4">
+                                                <TextBlock FontSize="11" Text="{Binding ConfigType}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <TextBlock
+                                                FontSize="12"
+                                                Opacity="0.7"
+                                                Text="{Binding Address}" />
+                                            <TextBlock
+                                                FontSize="12"
+                                                Foreground="{Binding Delay, Converter={StaticResource DelayColorConverter}}"
+                                                Text="{Binding DelayVal}" />
+                                            <TextBlock
+                                                FontSize="12"
+                                                FontWeight="Medium"
+                                                Foreground="#3B82F6"
+                                                Text="{Binding SpeedVal}" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <Button
+                                            Classes="IconButton Success"
+                                            Command="{Binding DataContext.SetDefaultServerByItemCmd, ElementName=Root}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Connect / Set Active">
+                                            <TextBlock FontSize="13" Text="▶" />
+                                        </Button>
+                                        <Button
+                                            Classes="IconButton Success"
+                                            Command="{Binding DataContext.RealSpeedTestSingleCmd, ElementName=Root}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Real Speedtest">
+                                            <TextBlock FontSize="14" Text="⚡" />
+                                        </Button>
+                                        <Button
+                                            Classes="IconButton Success"
+                                            Command="{Binding DataContext.ShareServerByItemCmd, ElementName=Root}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Share">
+                                            <PathIcon Data="{StaticResource SemiIconShare}" Width="16" Height="16" />
+                                        </Button>
+                                        <Button
+                                            Classes="IconButton Success"
+                                            Command="{Binding DataContext.EditServerByItemCmd, ElementName=Root}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Edit">
+                                            <PathIcon Data="{StaticResource SemiIconEdit}" Width="16" Height="16" />
+                                        </Button>
+                                        <Button
+                                            Classes="IconButton Danger"
+                                            Command="{Binding DataContext.RemoveServerByItemCmd, ElementName=Root}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Delete">
+                                            <PathIcon Data="{StaticResource SemiIconDelete}" Width="16" Height="16" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Classic UI -->
             <DataGrid
                 x:Name="lstProfiles"
+                IsVisible="{Binding !IsMinimalUi}"
                 AutoGenerateColumns="False"
                 BorderThickness="1"
                 CanUserAddRows="False"
