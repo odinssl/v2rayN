@@ -1,387 +1,385 @@
 namespace ServiceLib.ViewModels;
 
-public partial class MainWindowViewModel : MyReactiveObject
+public partial class ProfilesViewModel : MyReactiveObject
 {
-    public Interaction<RxVoid, string?> ReadTextFromClipboardInteraction { get; } = new();
-    public Interaction<RxVoid, byte[]?> ScanScreenInteraction { get; } = new();
-    public Interaction<RxVoid, string?> BrowseImageFileInteraction { get; } = new();
-    public Interaction<bool?, RxVoid> ShowHideWindowInteraction { get; } = new();
+    public Interaction<string, bool> ShowYesNoInteraction { get; } = new();
+    public Interaction<ProfileItem, bool> SaveFileDialogInteraction { get; } = new();
+    public Interaction<string, RxVoid> SetClipboardDataInteraction { get; } = new();
+    public Interaction<RxVoid, RxVoid> ProfilesFocusInteraction { get; } = new();
+    public Interaction<string, RxVoid> ShareServerInteraction { get; } = new();
+    public Interaction<RxVoid, RxVoid> DispatcherRefreshServersBizInteraction { get; } = new();
+    public Interaction<RxVoid, RxVoid> AdjustMainLvColWidthInteraction { get; } = new();
 
-    public bool DesignMode { get; set; }
+    public EventChannel<RxVoid> ReloadRequested { get; } = new();
+    public EventChannel<RxVoid> RefreshServersRequested { get; } = new();
 
-    public ProfilesViewModel ProfilesViewModel { get; } = new();
-    public MsgViewModel MsgViewModel { get; } = new();
-    public ClashProxiesViewModel ClashProxiesViewModel { get; } = new();
-    public ClashConnectionsViewModel ClashConnectionsViewModel { get; } = new();
-    public CheckUpdateViewModel CheckUpdateViewModel { get; } = new();
-    public BackupAndRestoreViewModel BackupAndRestoreViewModel { get; } = new();
-    public StatusBarViewModel StatusBarViewModel { get; } = StatusBarViewModel.Instance;
+    #region private prop
+
+    private string _serverFilter = string.Empty;
+    private readonly Dictionary<string, bool> _dicHeaderSort = new();
+    private SpeedtestService? _speedtestService;
+    private string? _pendingSelectIndexId;
+
+    #endregion private prop
+
+    #region ObservableCollection
+
+    public BulkObservableCollection<ProfileItemModel> ProfileItems { get; } = [];
+
+    public BulkObservableCollection<SubItem> SubItems { get; } = [];
+
+    [Reactive]
+    public partial ProfileItemModel SelectedProfile { get; set; }
+
+    public IList<ProfileItemModel> SelectedProfiles { get; set; }
+
+    [Reactive]
+    public partial SubItem SelectedSub { get; set; }
+
+    [Reactive]
+    public partial SubItem SelectedMoveToGroup { get; set; }
+
+    [Reactive]
+    public partial string ServerFilter { get; set; }
+
+    [Reactive]
+    public partial bool IsMinimalUi { get; set; } = true;
+
+    #endregion ObservableCollection
 
     #region Menu
 
-    //servers
-    public ReactiveCommand<RxVoid, RxVoid> AddVmessServerCmd { get; }
+    //servers delete
+    public ReactiveCommand<RxVoid, RxVoid> EditServerCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> AddVlessServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddShadowsocksServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddSocksServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddHttpServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddTrojanServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddHysteria2ServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddTuicServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddWireguardServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddAnytlsServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddNaiveServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddMasqueServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddCustomServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddCustomOutboundServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddPolicyGroupServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddProxyChainServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddServerViaClipboardCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddServerViaScanCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> AddServerViaImageCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> RemoveServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> RemoveDuplicateServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> CopyServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> SetDefaultServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> ShareServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> GenGroupAllServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> GenGroupRegionServerCmd { get; }
 
-    //Subscription
-    public ReactiveCommand<RxVoid, RxVoid> SubSettingCmd { get; }
+    //servers move
+    public ReactiveCommand<RxVoid, RxVoid> MoveTopCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> SubUpdateCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SubUpdateViaProxyCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SubGroupUpdateCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SubGroupUpdateViaProxyCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> MoveUpCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> MoveDownCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> MoveBottomCmd { get; }
+    public ReactiveCommand<SubItem, RxVoid> MoveToGroupCmd { get; }
 
-    //Setting
-    public ReactiveCommand<RxVoid, RxVoid> OptionSettingCmd { get; }
+    //servers ping
+    public ReactiveCommand<RxVoid, RxVoid> MixedTestServerCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> RoutingSettingCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> DNSSettingCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> FullConfigTemplateCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> GlobalHotkeySettingCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RebootAsAdminCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> ClearServerStatisticsCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> OpenTheFileLocationCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> TcpingServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> RealPingServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> UdpTestServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> SpeedServerCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> SortServerResultCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> RemoveInvalidServerResultCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> FastRealPingCmd { get; }
 
-    //Presets
-    public ReactiveCommand<RxVoid, RxVoid> RegionalPresetDefaultCmd { get; }
+    //minimal ui & real speedtest
+    public ReactiveCommand<RxVoid, RxVoid> ToggleMinimalUiCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> RealSpeedTestAllCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> RealSpeedTestSingleCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> SetDefaultServerByItemCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> EditServerByItemCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> ShareServerByItemCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> RemoveServerByItemCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> RegionalPresetRussiaCmd { get; }
+    //servers export
+    public ReactiveCommand<RxVoid, RxVoid> Export2ClientConfigCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> RegionalPresetIranCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> Export2ClientConfigClipboardCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> Export2ShareUrlCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> Export2ShareUrlBase64Cmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> Export2InnerUriCmd { get; }
 
-    public ReactiveCommand<RxVoid, RxVoid> ReloadCmd { get; }
-
-    [Reactive]
-    public partial bool BlReloadEnabled { get; set; }
-
-    [Reactive]
-    public partial bool ShowClashUI { get; set; }
-
-    [Reactive]
-    public partial int TabMainSelectedIndex { get; set; }
-
-    [Reactive] public partial bool BlIsWindows { get; set; }
-
-    [Reactive] public partial bool BlNewUpdate { get; set; }
-
-    [Reactive] public partial EGirdOrientation MainGirdOrientation { get; set; }
+    public ReactiveCommand<RxVoid, RxVoid> AddSubCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> EditSubCmd { get; }
+    public ReactiveCommand<RxVoid, RxVoid> DeleteSubCmd { get; }
 
     #endregion Menu
 
     #region Init
 
-    public MainWindowViewModel()
+    public ProfilesViewModel()
     {
         _config = ConfigTextHandler.Config;
-        BlIsWindows = Utils.IsWindows();
-        MainGirdOrientation = _config.UiItem.MainGirdOrientation;
 
         #region WhenAnyValue && ReactiveCommand
 
-        //servers
-        AddVmessServerCmd = ReactiveCommand.CreateFromTask(async () =>
+        var canEditRemove = this.WhenAnyValue(
+           x => x.SelectedProfile,
+           selectedSource => selectedSource != null && !selectedSource.IndexId.IsNullOrEmpty());
+
+        this.WhenAnyValue(x => x.SelectedSub)
+            .Where(y => y != null && !y.Remarks.IsNullOrEmpty() && _config.SubIndexId != y.Id)
+            .SubscribeAsync(async _ => await SubSelectedChangedAsync());
+        this.WhenAnyValue(x => x.SelectedMoveToGroup)
+            .Where(y => y != null && !y.Remarks.IsNullOrEmpty())
+            .SubscribeAsync(async _ => await MoveToGroup());
+
+        this.WhenAnyValue(x => x.ServerFilter)
+            .Where(y => y != null && _serverFilter != y)
+            .SubscribeAsync(async _ => await ServerFilterChanged());
+
+        //servers delete
+        EditServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await AddServerAsync(EConfigType.VMess);
+            await EditServerAsync();
+        }, canEditRemove);
+        RemoveServerCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await RemoveServerAsync();
+        }, canEditRemove);
+        RemoveDuplicateServerCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await RemoveDuplicateServer();
         });
-        AddVlessServerCmd = ReactiveCommand.CreateFromTask(async () =>
+        CopyServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await AddServerAsync(EConfigType.VLESS);
-        });
-        AddShadowsocksServerCmd = ReactiveCommand.CreateFromTask(async () =>
+            await CopyServer();
+        }, canEditRemove);
+        SetDefaultServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await AddServerAsync(EConfigType.Shadowsocks);
-        });
-        AddSocksServerCmd = ReactiveCommand.CreateFromTask(async () =>
+            await SetDefaultServer();
+        }, canEditRemove);
+        ShareServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await AddServerAsync(EConfigType.SOCKS);
-        });
-        AddHttpServerCmd = ReactiveCommand.CreateFromTask(async () =>
+            await ShareServerAsync();
+        }, canEditRemove);
+        GenGroupAllServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await AddServerAsync(EConfigType.HTTP);
-        });
-        AddTrojanServerCmd = ReactiveCommand.CreateFromTask(async () =>
+            await GenGroupAllServer();
+        }, canEditRemove);
+        GenGroupRegionServerCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await AddServerAsync(EConfigType.Trojan);
-        });
-        AddHysteria2ServerCmd = ReactiveCommand.CreateFromTask(async () =>
+            await GenGroupRegionServer();
+        }, canEditRemove);
+
+        //servers move
+        MoveTopCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await AddServerAsync(EConfigType.Hysteria2);
-        });
-        AddTuicServerCmd = ReactiveCommand.CreateFromTask(async () =>
+            await MoveServer(EMove.Top);
+        }, canEditRemove);
+        MoveUpCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await AddServerAsync(EConfigType.TUIC);
-        });
-        AddWireguardServerCmd = ReactiveCommand.CreateFromTask(async () =>
+            await MoveServer(EMove.Up);
+        }, canEditRemove);
+        MoveDownCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await AddServerAsync(EConfigType.WireGuard);
-        });
-        AddAnytlsServerCmd = ReactiveCommand.CreateFromTask(async () =>
+            await MoveServer(EMove.Down);
+        }, canEditRemove);
+        MoveBottomCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await AddServerAsync(EConfigType.Anytls);
-        });
-        AddNaiveServerCmd = ReactiveCommand.CreateFromTask(async () =>
+            await MoveServer(EMove.Bottom);
+        }, canEditRemove);
+        MoveToGroupCmd = ReactiveCommand.CreateFromTask<SubItem>(async sub =>
         {
-            await AddServerAsync(EConfigType.Naive);
-        });
-        AddMasqueServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await AddServerAsync(EConfigType.MASQUE);
-        });
-        AddCustomServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await AddServerAsync(EConfigType.Custom);
-        });
-        AddCustomOutboundServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await AddServerAsync(EConfigType.Outbound);
-        });
-        AddPolicyGroupServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await AddServerAsync(EConfigType.PolicyGroup);
-        });
-        AddProxyChainServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await AddServerAsync(EConfigType.ProxyChain);
-        });
-        AddServerViaClipboardCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await AddServerViaClipboardAsync(null);
-        });
-        AddServerViaScanCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await AddServerViaScanAsync();
-        });
-        AddServerViaImageCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await AddServerViaImageAsync();
+            SelectedMoveToGroup = sub;
         });
 
-        //Subscription
-        SubSettingCmd = ReactiveCommand.CreateFromTask(async () =>
+        //servers ping
+        FastRealPingCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await SubSettingAsync();
+            await ServerSpeedtest(ESpeedActionType.FastRealping);
+        });
+        MixedTestServerCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await ServerSpeedtest(ESpeedActionType.Mixedtest);
+        });
+        TcpingServerCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await ServerSpeedtest(ESpeedActionType.Tcping);
+        }, canEditRemove);
+        RealPingServerCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await ServerSpeedtest(ESpeedActionType.Realping);
+        }, canEditRemove);
+        UdpTestServerCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await ServerSpeedtest(ESpeedActionType.UdpTest);
+        }, canEditRemove);
+        SpeedServerCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await ServerSpeedtest(ESpeedActionType.Speedtest);
+        }, canEditRemove);
+        SortServerResultCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await SortServer(nameof(EServerColName.DelayVal));
+        });
+        RemoveInvalidServerResultCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await RemoveInvalidServerResult();
         });
 
-        SubUpdateCmd = ReactiveCommand.CreateFromTask(async () =>
+        //minimal ui & real speedtest
+        ToggleMinimalUiCmd = ReactiveCommand.Create(() =>
         {
-            await UpdateSubscriptionProcess("", false);
+            IsMinimalUi = !IsMinimalUi;
         });
-        SubUpdateViaProxyCmd = ReactiveCommand.CreateFromTask(async () =>
+        RealSpeedTestAllCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await UpdateSubscriptionProcess("", true);
+            await RunRealSpeedTestAllAsync();
         });
-        SubGroupUpdateCmd = ReactiveCommand.CreateFromTask(async () =>
+        RealSpeedTestSingleCmd = ReactiveCommand.Create<ProfileItemModel>(item =>
         {
-            await UpdateSubscriptionProcess(_config.SubIndexId, false);
+            _ = RunRealSpeedTestSingleAsync(item);
         });
-        SubGroupUpdateViaProxyCmd = ReactiveCommand.CreateFromTask(async () =>
+        SetDefaultServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
         {
-            await UpdateSubscriptionProcess(_config.SubIndexId, true);
+            if (item != null) await SetDefaultServer(item.IndexId);
         });
-
-        //Setting
-        OptionSettingCmd = ReactiveCommand.CreateFromTask(async () =>
+        EditServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
         {
-            await OptionSettingAsync();
-        });
-        RoutingSettingCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await RoutingSettingAsync();
-        });
-        DNSSettingCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await DNSSettingAsync();
-        });
-        FullConfigTemplateCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await FullConfigTemplateAsync();
-        });
-        GlobalHotkeySettingCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            var globalHotkeySettingViewModel = new GlobalHotkeySettingViewModel();
-            if (await AppManager.Instance.WindowDialog.ShowDialogAsync(globalHotkeySettingViewModel) == true)
+            if (item != null)
             {
-                NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
+                SelectedProfile = item;
+                await EditServerAsync();
             }
         });
-        RebootAsAdminCmd = ReactiveCommand.CreateFromTask(async () =>
+        ShareServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
         {
-            await AppManager.Instance.RebootAsAdmin();
+            if (item != null)
+            {
+                SelectedProfile = item;
+                await ShareServerAsync();
+            }
         });
-        ClearServerStatisticsCmd = ReactiveCommand.CreateFromTask(async () =>
+        RemoveServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
         {
-            await ClearServerStatistics();
-        });
-        OpenTheFileLocationCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await OpenTheFileLocation();
-        });
-
-        ReloadCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await Reload();
-        });
-
-        RegionalPresetDefaultCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await ApplyRegionalPreset(EPresetType.Default);
+            if (item != null)
+            {
+                SelectedProfile = item;
+                SelectedProfiles = [item];
+                await RemoveServerAsync();
+            }
         });
 
-        RegionalPresetRussiaCmd = ReactiveCommand.CreateFromTask(async () =>
+        //servers export
+        Export2ClientConfigCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await ApplyRegionalPreset(EPresetType.Russia);
-        });
+            await Export2ClientConfigAsync(false);
+        }, canEditRemove);
+        Export2ClientConfigClipboardCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await Export2ClientConfigAsync(true);
+        }, canEditRemove);
+        Export2ShareUrlCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await Export2ShareUrlAsync(false);
+        }, canEditRemove);
+        Export2ShareUrlBase64Cmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await Export2ShareUrlAsync(true);
+        }, canEditRemove);
+        Export2InnerUriCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await Export2InnerUrlAsync();
+        }, canEditRemove);
 
-        RegionalPresetIranCmd = ReactiveCommand.CreateFromTask(async () =>
+        //Subscription
+        AddSubCmd = ReactiveCommand.CreateFromTask(async () =>
         {
-            await ApplyRegionalPreset(EPresetType.Iran);
+            await EditSubAsync(true);
+        });
+        EditSubCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await EditSubAsync(false);
+        });
+        DeleteSubCmd = ReactiveCommand.CreateFromTask(async () =>
+        {
+            await DeleteSubAsync();
         });
 
         #endregion WhenAnyValue && ReactiveCommand
 
         #region AppEvents
 
-        AppEvents.AddServerViaClipboardRequested
+        AppEvents.DispatcherStatisticsRequested
             .AsObservable()
             .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .SubscribeAsync(async _ => await AddServerViaClipboardAsync(null));
-
-        AppEvents.HasUpdateNotified
-            .AsObservable()
-            .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .Subscribe(bl => BlNewUpdate = bl);
+            .SubscribeAsync(async result => await UpdateStatistics(result));
 
         #endregion AppEvents
-
-        ProfilesViewModel.RefreshServersRequested
-            .AsObservable()
-            .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .SubscribeAsync(async _ => await RefreshServersDispatcherAsync());
-
-        var vmReloadRequestedList = new List<IObservable<RxVoid>>
-        {
-            ProfilesViewModel.ReloadRequested.AsObservable(),
-            StatusBarViewModel.ReloadRequested.AsObservable(),
-            CheckUpdateViewModel.ReloadRequested.AsObservable(),
-        };
-
-        foreach (var reloadRequested in vmReloadRequestedList)
-        {
-            reloadRequested
-                .ObserveOn(RxSchedulers.MainThreadScheduler)
-                .SubscribeAsync(async _ => await Reload());
-        }
-
-        StatusBarViewModel.AddServerViaScanRequested
-            .AsObservable()
-            .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .SubscribeAsync(async _ => await AddServerViaScanAsync());
-
-        StatusBarViewModel.AddServerViaClipboardRequested
-            .AsObservable()
-            .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .SubscribeAsync(async _ => await AddServerViaClipboardAsync(null));
-
-        StatusBarViewModel.ShowHideWindowRequested
-            .AsObservable()
-            .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .SubscribeAsync(async blShow =>
-            {
-                await ShowHideWindowInteraction.HandleSafe(blShow);
-            });
-
-        StatusBarViewModel.SubscriptionsUpdateRequested
-            .AsObservable()
-            .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .SubscribeAsync(async blProxy => await UpdateSubscriptionProcess("", blProxy));
 
         _ = Init();
     }
 
     private async Task Init()
     {
-        AppManager.Instance.ShowInTaskbar = true;
+        SelectedProfile = new();
+        SelectedSub = new();
+        SelectedMoveToGroup = new();
 
-        if (DesignMode)
-        {
-            return;
-        }
-
-        //await ConfigHandler.InitBuiltinRouting(_config);
-        await ConfigDbHandler.InitBuiltinDNS();
-        await ConfigDbHandler.InitBuiltinFullConfigTemplate();
-        await ProfileExManager.Instance.Init();
-        await CoreManager.Instance.Init(_config, UpdateHandler);
-        await CertPemManager.Instance.Init(_config);
-        TaskManager.Instance.RegUpdateTask(_config, UpdateTaskHandler);
-
-        if (_config.GuiItem.EnableStatistics || _config.GuiItem.DisplayRealTimeSpeed)
-        {
-            await StatisticsManager.Instance.Init(_config, UpdateStatisticsHandler);
-        }
-        await RefreshServersDispatcherAsync();
-
-        await Reload();
+        await RefreshSubscriptions();
+        //await RefreshServers();
     }
 
     #endregion Init
 
     #region Actions
 
-    private async Task UpdateHandler(bool notify, string msg)
+    private void Reload()
     {
-        NoticeManager.Instance.SendMessage(msg);
-        if (notify)
+        ReloadRequested.Publish();
+    }
+
+    public async Task SetSpeedTestResult(SpeedTestResult result)
+    {
+        if (result.IndexId.IsNullOrEmpty())
         {
-            NoticeManager.Instance.Enqueue(msg);
+            NoticeManager.Instance.SendMessageEx(result.Delay);
+            NoticeManager.Instance.Enqueue(result.Delay);
+            return;
+        }
+        var item = ProfileItems.FirstOrDefault(it => it.IndexId == result.IndexId);
+        if (item == null)
+        {
+            return;
+        }
+
+        if (result.Delay.IsNotEmpty())
+        {
+            item.Delay = result.Delay.ToInt();
+            item.DelayVal = result.Delay ?? string.Empty;
+        }
+        if (result.Speed.IsNotEmpty())
+        {
+            item.SpeedVal = result.Speed ?? string.Empty;
+        }
+        if (result.IpInfo.IsNotEmpty())
+        {
+            item.IpInfo = result.IpInfo ?? string.Empty;
         }
         await Task.CompletedTask;
     }
 
-    private async Task UpdateTaskHandler(bool success, string msg)
+    public async Task UpdateStatistics(ServerSpeedItem update)
     {
-        NoticeManager.Instance.SendMessageEx(msg);
-        if (success)
-        {
-            await RefreshServersDispatcherAsync();
-
-            if (_config.IndexId != _config.PreIndexId)
-            {
-                await Reload();
-            }
-
-            if (_config.UiItem.EnableAutoAdjustMainLvColWidth)
-            {
-                await ProfilesViewModel.AdjustMainLvColWidth();
-            }
-        }
-    }
-
-    private async Task UpdateStatisticsHandler(ServerSpeedItem update)
-    {
-        if (!AppManager.Instance.ShowInTaskbar)
+        if (!_config.GuiItem.EnableStatistics
+            || (update.ProxyUp + update.ProxyDown) <= 0
+            || DateTime.Now.Second % 3 != 0)
         {
             return;
         }
-        AppEvents.DispatcherStatisticsRequested.Publish(update);
+
+        try
+        {
+            var item = ProfileItems.FirstOrDefault(it => it.IndexId == update.IndexId);
+            if (item != null)
+            {
+                item.TodayDown = Utils.HumanFy(update.TodayDown);
+                item.TodayUp = Utils.HumanFy(update.TodayUp);
+                item.TotalDown = Utils.HumanFy(update.TotalDown);
+                item.TotalUp = Utils.HumanFy(update.TotalUp);
+            }
+        }
+        catch
+        {
+        }
         await Task.CompletedTask;
     }
 
@@ -389,60 +387,149 @@ public partial class MainWindowViewModel : MyReactiveObject
 
     #region Servers && Groups
 
-    private readonly SemaphoreSlim _refreshServersSemaphore = new(1, 1);
-
-    private async Task RefreshServers()
+    private async Task SubSelectedChangedAsync()
     {
-        await ProfilesViewModel.RefreshServersBiz();
-        await StatusBarViewModel.RefreshServersBiz();
+        _config.SubIndexId = SelectedSub?.Id;
+
+        await RefreshServers();
+
+        await ProfilesFocusInteraction.HandleSafe(RxVoid.Default);
+    }
+
+    private async Task ServerFilterChanged()
+    {
+        _serverFilter = ServerFilter;
+        if (_serverFilter.IsNullOrEmpty())
+        {
+            await RefreshServers();
+        }
+    }
+
+    public async Task RefreshServers()
+    {
+        RefreshServersRequested.Publish();
 
         // await Task.Delay(200);
+
+        await Task.CompletedTask;
     }
 
-    private async Task RefreshServersDispatcherAsync()
+    public async Task RefreshServersBiz()
     {
-        //await Observable.Start(async () => await RefreshServers(), RxSchedulers.MainThreadScheduler);
-        await _refreshServersSemaphore.WaitAsync();
-        try
+        var lstModel = await GetProfileItemsEx(_config.SubIndexId, _serverFilter);
+
+        ProfileItems.ReplaceRange(lstModel ?? []);
+        if (lstModel?.Count > 0)
         {
-            await Signal.FromAsync(async () =>
+            ProfileItemModel? selected = null;
+            if (!_pendingSelectIndexId.IsNullOrEmpty())
             {
-                await RefreshServers();
-                return RxVoid.Default;
-            })
-                .SubscribeOn(RxSchedulers.MainThreadScheduler)
-                .ToTask();
+                selected = lstModel.FirstOrDefault(t => t.IndexId == _pendingSelectIndexId);
+                _pendingSelectIndexId = null;
+            }
+            selected ??= lstModel.FirstOrDefault(t => t.IndexId == _config.IndexId);
+            SelectedProfile = selected ?? lstModel.First();
         }
-        finally
-        {
-            _refreshServersSemaphore.Release();
-        }
+
+        await DispatcherRefreshServersBizInteraction.HandleSafe(RxVoid.Default);
     }
 
-    private async Task RefreshSubscriptions()
+    public async Task RefreshSubscriptions()
     {
-        //await Observable.Start(async () => await ProfilesViewModel.RefreshSubscriptions(), RxSchedulers.MainThreadScheduler);
-        await Signal.FromAsync(async () =>
-            {
-                await ProfilesViewModel.RefreshSubscriptions();
-                return RxVoid.Default;
-            })
-            .SubscribeOn(RxSchedulers.MainThreadScheduler)
-            .ToTask();
+        var subItems = await ConfigDbQuery.SubItems();
+        subItems.Insert(0, new SubItem { Remarks = ResUI.AllGroupServers });
+
+        SubItems.ReplaceRange(subItems);
+
+        SelectedSub = (_config.SubIndexId.IsNotEmpty()
+                        ? subItems.FirstOrDefault(t => t.Id == _config.SubIndexId)
+                        : null) ?? subItems.FirstOrDefault();
+    }
+
+    public async Task AdjustMainLvColWidth()
+    {
+        await AdjustMainLvColWidthInteraction.HandleSafe(RxVoid.Default);
+    }
+
+    private async Task<List<ProfileItemModel>?> GetProfileItemsEx(string subid, string filter)
+    {
+        var lstModel = await ConfigDbQuery.ProfileModels(_config.SubIndexId, filter);
+
+        await ConfigTextHandler.SetDefaultServer(lstModel);
+
+        var lstServerStat = (_config.GuiItem.EnableStatistics ? StatisticsManager.Instance.ServerStat : null) ?? [];
+        var lstProfileExs = await ProfileExManager.Instance.GetProfileExs();
+        lstModel = (from t in lstModel
+                    join t2 in lstServerStat on t.IndexId equals t2.IndexId into t2b
+                    from t22 in t2b.DefaultIfEmpty()
+                    join t3 in lstProfileExs on t.IndexId equals t3.IndexId into t3b
+                    from t33 in t3b.DefaultIfEmpty()
+                    select new ProfileItemModel
+                    {
+                        IndexId = t.IndexId,
+                        ConfigType = t.ConfigType,
+                        Remarks = t.Remarks,
+                        Address = t.Address,
+                        Port = t.Port,
+                        //Security = t.Security,
+                        Network = t.Network,
+                        StreamSecurity = t.StreamSecurity,
+                        Subid = t.Subid,
+                        SubRemarks = t.SubRemarks,
+                        IsActive = t.IndexId == _config.IndexId,
+                        Sort = t33?.Sort ?? 0,
+                        Delay = t33?.Delay ?? 0,
+                        Speed = t33?.Speed ?? 0,
+                        DelayVal = t33?.Delay != 0 ? $"{t33?.Delay}" : string.Empty,
+                        SpeedVal = t33?.Speed > 0 ? $"{t33?.Speed}" : t33?.Message ?? string.Empty,
+                        IpInfo = t33?.IpInfo ?? string.Empty,
+                        TodayDown = t22 == null ? "" : Utils.HumanFy(t22.TodayDown),
+                        TodayUp = t22 == null ? "" : Utils.HumanFy(t22.TodayUp),
+                        TotalDown = t22 == null ? "" : Utils.HumanFy(t22.TotalDown),
+                        TotalUp = t22 == null ? "" : Utils.HumanFy(t22.TotalUp)
+                    }).OrderBy(t => t.Sort).ToList();
+
+        return lstModel;
     }
 
     #endregion Servers && Groups
 
     #region Add Servers
 
-    public async Task AddServerAsync(EConfigType eConfigType)
+    private async Task<List<ProfileItem>?> GetProfileItems(bool latest)
     {
-        ProfileItem item = new()
+        var lstSelected = new List<ProfileItem>();
+        if (SelectedProfiles == null || SelectedProfiles.Count <= 0)
         {
-            Subid = _config.SubIndexId,
-            ConfigType = eConfigType,
-            IsSub = false,
-        };
+            return null;
+        }
+
+        var orderProfiles = SelectedProfiles?.OrderBy(t => t.Sort).ToList();
+        if (latest)
+        {
+            lstSelected.AddRange(await ConfigDbQuery.GetProfileItemsOrderedByIndexIds(orderProfiles.Select(sp => sp?.IndexId)));
+        }
+        else
+        {
+            lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(orderProfiles));
+        }
+
+        return lstSelected;
+    }
+
+    public async Task EditServerAsync()
+    {
+        if (string.IsNullOrEmpty(SelectedProfile?.IndexId))
+        {
+            return;
+        }
+        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
+        if (item is null)
+        {
+            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
+            return;
+        }
+        var eConfigType = item.ConfigType;
 
         bool? ret = false;
         if (eConfigType is EConfigType.Custom or EConfigType.Outbound)
@@ -462,33 +549,444 @@ public partial class MainWindowViewModel : MyReactiveObject
         }
         if (ret == true)
         {
-            await RefreshServersDispatcherAsync();
+            await RefreshServers();
             if (item.IndexId == _config.IndexId)
             {
-                await Reload();
+                Reload();
             }
         }
     }
 
-    public async Task AddServerViaClipboardAsync(string? clipboardData)
+    public async Task RemoveServerAsync()
     {
-        var stringData = clipboardData;
-        if (clipboardData == null)
+        var lstSelected = await GetProfileItems(true);
+        if (lstSelected == null)
         {
-            var result = await ReadTextFromClipboardInteraction.HandleSafe(RxVoid.Default);
-            if (result.IsNullOrEmpty())
-            {
-                NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
-                return;
-            }
-            stringData = result;
+            return;
         }
-        var ret = await ConfigDbHandler.AddBatchServers(stringData, _config.SubIndexId, false);
-        if (ret > 0)
+        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
         {
-            await RefreshSubscriptions();
-            await RefreshServersDispatcherAsync();
-            NoticeManager.Instance.Enqueue(string.Format(ResUI.SuccessfullyImportedServerViaClipboard, ret));
+            return;
+        }
+        var exists = lstSelected.Exists(t => t.IndexId == _config.IndexId);
+
+        await ConfigDbHandler.RemoveServers(lstSelected);
+        NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
+        if (lstSelected.Count == ProfileItems.Count)
+        {
+            ProfileItems.Clear();
+        }
+        await RefreshServers();
+        if (exists)
+        {
+            Reload();
+        }
+    }
+
+    private async Task RemoveDuplicateServer()
+    {
+        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
+        {
+            return;
+        }
+
+        var tuple = await ConfigDbHandler.DedupServerList(_config.SubIndexId);
+        if (tuple.Item1 > 0 || tuple.Item2 > 0)
+        {
+            await RefreshServers();
+            Reload();
+        }
+        NoticeManager.Instance.Enqueue(string.Format(ResUI.RemoveDuplicateServerResult, tuple.Item1, tuple.Item2));
+    }
+
+    private async Task CopyServer()
+    {
+        var lstSelected = await GetProfileItems(false);
+        if (lstSelected == null)
+        {
+            return;
+        }
+        if (await ConfigDbHandler.CopyServer(lstSelected) == 0)
+        {
+            await RefreshServers();
+            NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
+        }
+    }
+
+    public async Task SetDefaultServer()
+    {
+        if (string.IsNullOrEmpty(SelectedProfile?.IndexId))
+        {
+            return;
+        }
+        await SetDefaultServer(SelectedProfile.IndexId);
+    }
+
+    public async Task SetDefaultServer(string? indexId)
+    {
+        if (indexId.IsNullOrEmpty())
+        {
+            return;
+        }
+        if (indexId == _config.IndexId)
+        {
+            return;
+        }
+        var item = await ConfigDbQuery.GetProfileItem(indexId);
+        if (item is null)
+        {
+            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
+            return;
+        }
+
+        if (await ConfigTextHandler.SetDefaultServerIndex(indexId) == 0)
+        {
+            await RefreshServers();
+            Reload();
+        }
+    }
+
+    public async Task ShareServerAsync()
+    {
+        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
+        if (item is null)
+        {
+            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
+            return;
+        }
+        var url = FmtHandler.GetShareUri(item);
+        if (url.IsNullOrEmpty())
+        {
+            return;
+        }
+
+        await ShareServerInteraction.HandleSafe(url);
+    }
+
+    private async Task GenGroupAllServer()
+    {
+        var ret = await ConfigDbHandler.AddGroupAllServer(SelectedSub);
+        if (ret.Success != true)
+        {
+            NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
+            return;
+        }
+        _pendingSelectIndexId = ret.Data?.ToString();
+        await RefreshServers();
+    }
+
+    private async Task GenGroupRegionServer()
+    {
+        var ret = await ConfigDbHandler.AddGroupRegionServer(SelectedSub);
+        if (ret.Success != true)
+        {
+            NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
+            return;
+        }
+        var indexIdList = ret.Data as List<string>;
+        _pendingSelectIndexId = indexIdList?.FirstOrDefault();
+        await RefreshServers();
+    }
+
+    public async Task SortServer(string colName)
+    {
+        if (colName.IsNullOrEmpty())
+        {
+            return;
+        }
+
+        _dicHeaderSort.TryAdd(colName, true);
+        _dicHeaderSort.TryGetValue(colName, out var asc);
+        if (await ConfigDbHandler.SortServers(_config.SubIndexId, colName, asc) != 0)
+        {
+            return;
+        }
+        _dicHeaderSort[colName] = !asc;
+        await RefreshServers();
+    }
+
+    public async Task RemoveInvalidServerResult()
+    {
+        var count = await ConfigDbHandler.RemoveInvalidServerResult(_config.SubIndexId);
+        await RefreshServers();
+        NoticeManager.Instance.Enqueue(string.Format(ResUI.RemoveInvalidServerResultTip, count));
+    }
+
+    //move server
+    private async Task MoveToGroup()
+    {
+        var lstSelected = await GetProfileItems(true);
+        if (lstSelected == null)
+        {
+            return;
+        }
+
+        await ConfigDbHandler.MoveToGroup(lstSelected, SelectedMoveToGroup.Id);
+        NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
+
+        await RefreshServers();
+        SelectedMoveToGroup = null;
+        SelectedMoveToGroup = new();
+    }
+
+    public async Task MoveServer(EMove eMove)
+    {
+        var lstProfile = ProfileItems?.Select(t => t.IndexId).ToList() ?? [];
+        var index = lstProfile.IndexOf(SelectedProfile.IndexId);
+        if (index < 0)
+        {
+            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
+            return;
+        }
+
+        if (await ConfigDbHandler.MoveServer(lstProfile, index, eMove) == 0)
+        {
+            await RefreshServers();
+        }
+    }
+
+    public async Task MoveServerTo(int startIndex, ProfileItemModel targetItem)
+    {
+        var targetIndex = ProfileItems.IndexOf(targetItem);
+        if (startIndex >= 0 && targetIndex >= 0 && startIndex != targetIndex)
+        {
+            var lstProfile = ProfileItems?.Select(t => t.IndexId).ToList() ?? [];
+            if (await ConfigDbHandler.MoveServer(lstProfile, startIndex, EMove.Position, targetIndex) == 0)
+            {
+                await RefreshServers();
+            }
+        }
+    }
+
+    public async Task MoveServersTo(
+        IReadOnlyList<int> sourceIndices,
+        int insertIndex)
+    {
+        if (sourceIndices.Count == 0 ||
+            insertIndex < 0 ||
+            insertIndex > ProfileItems.Count)
+        {
+            return;
+        }
+
+        var orderedProfileIds = ProfileItems
+            .Select(item => item.IndexId)
+            .ToList();
+
+        var result = await ConfigDbHandler.MoveServersTo(
+            orderedProfileIds,
+            sourceIndices,
+            insertIndex);
+
+        if (result == 0)
+        {
+            await RefreshServers();
+        }
+    }
+
+    public async Task ServerSpeedtest(ESpeedActionType actionType)
+    {
+        List<ProfileItem>? lstSelected;
+        if (actionType is ESpeedActionType.Mixedtest or ESpeedActionType.FastRealping)
+        {
+            if (actionType == ESpeedActionType.FastRealping)
+            {
+                actionType = ESpeedActionType.Realping;
+            }
+
+            lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort).ToList()));
+        }
+        else
+        {
+            lstSelected = await GetProfileItems(false);
+        }
+
+        if (lstSelected is null || lstSelected.Count <= 0)
+        {
+            return;
+        }
+
+        _speedtestService ??= new SpeedtestService(_config, async (SpeedTestResult result) =>
+        {
+            RxSchedulers.MainThreadScheduler.Schedule(() =>
+            {
+                _ = SetSpeedTestResult(result);
+            });
+            await Task.CompletedTask;
+        });
+        _speedtestService?.RunLoop(actionType, lstSelected);
+    }
+
+    public void ServerSpeedtestStop()
+    {
+        _speedtestService?.ExitLoop();
+    }
+
+    private SpeedtestService GetOrCreateSpeedtestService()
+    {
+        _speedtestService ??= new SpeedtestService(_config, async (SpeedTestResult result) =>
+        {
+            RxSchedulers.MainThreadScheduler.Schedule(() =>
+            {
+                _ = SetSpeedTestResult(result);
+            });
+            await Task.CompletedTask;
+        });
+        return _speedtestService;
+    }
+
+    public async Task RunRealSpeedTestSingleAsync(ProfileItemModel? item)
+    {
+        if (item == null || item.IndexId.IsNullOrEmpty()) return;
+        var profile = await ConfigDbQuery.GetProfileItem(item.IndexId);
+        if (profile == null) return;
+
+        try
+        {
+            var testTask = GetOrCreateSpeedtestService().RunRealSpeedTestAsync([profile], 1);
+            var completed = await Task.WhenAny(testTask, Task.Delay(TimeSpan.FromSeconds(25)));
+            if (completed != testTask)
+            {
+                item.Delay = -1;
+                item.DelayVal = "-1";
+                item.SpeedVal = "Failed";
+            }
+            else
+            {
+                await testTask;
+            }
+        }
+        catch
+        {
+            item.Delay = -1;
+            item.DelayVal = "-1";
+            item.SpeedVal = "Failed";
+        }
+    }
+
+    public async Task RunRealSpeedTestAllAsync()
+    {
+        var lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort).ToList()));
+        if (lstSelected is null || lstSelected.Count <= 0) return;
+
+        try
+        {
+            var testTask = GetOrCreateSpeedtestService().RunRealSpeedTestAsync(lstSelected, 2);
+            await Task.WhenAny(testTask, Task.Delay(TimeSpan.FromSeconds(120)));
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task Export2ClientConfigAsync(bool blClipboard)
+    {
+        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
+        if (item is null)
+        {
+            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
+            return;
+        }
+
+        var (context, validatorResult) = await CoreConfigContextBuilder.Build(_config, item);
+        if (NoticeManager.Instance.NotifyValidatorResult(validatorResult) && !validatorResult.Success)
+        {
+            return;
+        }
+
+        if (blClipboard)
+        {
+            var result = await CoreConfigHandler.GenerateClientConfig(context, null);
+            if (result.Success != true)
+            {
+                NoticeManager.Instance.Enqueue(result.Msg);
+            }
+            else
+            {
+                await SetClipboardDataInteraction.HandleSafe((string)result.Data);
+                NoticeManager.Instance.SendMessage(ResUI.OperationSuccess);
+            }
+        }
+        else
+        {
+            await SaveFileDialogInteraction.HandleSafe(item);
+        }
+    }
+
+    public async Task Export2ClientConfigResult(string fileName, ProfileItem item)
+    {
+        if (fileName.IsNullOrEmpty())
+        {
+            return;
+        }
+        var (context, validatorResult) = await CoreConfigContextBuilder.Build(_config, item);
+        if (NoticeManager.Instance.NotifyValidatorResult(validatorResult) && !validatorResult.Success)
+        {
+            return;
+        }
+        var result = await CoreConfigHandler.GenerateClientConfig(context, fileName);
+        if (result.Success != true)
+        {
+            NoticeManager.Instance.Enqueue(result.Msg);
+        }
+        else
+        {
+            NoticeManager.Instance.SendMessageAndEnqueue(string.Format(ResUI.SaveClientConfigurationIn, fileName));
+        }
+    }
+
+    public async Task Export2ShareUrlAsync(bool blEncode)
+    {
+        var lstSelected = await GetProfileItems(true);
+        if (lstSelected == null)
+        {
+            return;
+        }
+
+        StringBuilder sb = new();
+        foreach (var it in lstSelected)
+        {
+            var url = FmtHandler.GetShareUri(it);
+            if (url.IsNullOrEmpty())
+            {
+                continue;
+            }
+            sb.Append(url);
+            sb.AppendLine();
+        }
+        if (sb.Length > 0)
+        {
+            if (blEncode)
+            {
+                await SetClipboardDataInteraction.HandleSafe(Utils.Base64Encode(sb.ToString()));
+            }
+            else
+            {
+                await SetClipboardDataInteraction.HandleSafe(sb.ToString());
+            }
+            NoticeManager.Instance.SendMessage(ResUI.BatchExportURLSuccessfully);
+        }
+    }
+
+    public async Task Export2InnerUrlAsync()
+    {
+        var lstSelected = await GetProfileItems(true);
+        if (lstSelected == null)
+        {
+            return;
+        }
+
+        var result = string.Empty;
+
+        await Task.Run(() =>
+        {
+            result = InnerFmt.ToUri(lstSelected);
+        });
+
+        if (!result.IsNullOrEmpty())
+        {
+            await SetClipboardDataInteraction.HandleSafe(result);
+            NoticeManager.Instance.SendMessage(ResUI.BatchExportURLSuccessfully);
         }
         else
         {
@@ -496,294 +994,50 @@ public partial class MainWindowViewModel : MyReactiveObject
         }
     }
 
-    public async Task AddServerViaScanAsync()
-    {
-        var result = await ScanScreenInteraction.HandleSafe(RxVoid.Default);
-        await ScanScreenResult(result);
-    }
-
-    public async Task ScanScreenResult(byte[]? bytes)
-    {
-        var result = QRCodeUtils.ParseBarcode(bytes);
-        await AddScanResultAsync(result);
-    }
-
-    public async Task AddServerViaImageAsync()
-    {
-        var imageFileName = await BrowseImageFileInteraction.HandleSafe(RxVoid.Default);
-        await ScanImageResult(imageFileName);
-    }
-
-    public async Task ScanImageResult(string fileName)
-    {
-        if (fileName.IsNullOrEmpty())
-        {
-            return;
-        }
-
-        var result = QRCodeUtils.ParseBarcode(fileName);
-        await AddScanResultAsync(result);
-    }
-
-    private async Task AddScanResultAsync(string? result)
-    {
-        if (result.IsNullOrEmpty())
-        {
-            NoticeManager.Instance.Enqueue(ResUI.NoValidQRcodeFound);
-        }
-        else
-        {
-            var ret = await ConfigDbHandler.AddBatchServers(result, _config.SubIndexId, false);
-            if (ret > 0)
-            {
-                await RefreshSubscriptions();
-                await RefreshServersDispatcherAsync();
-                NoticeManager.Instance.Enqueue(ResUI.SuccessfullyImportedServerViaScan);
-            }
-            else
-            {
-                NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
-            }
-        }
-    }
-
     #endregion Add Servers
 
     #region Subscription
 
-    private async Task SubSettingAsync()
+    private async Task EditSubAsync(bool blNew)
     {
-        var subSettingViewModel = new SubSettingViewModel();
-        if (await AppManager.Instance.WindowDialog.ShowDialogAsync(subSettingViewModel) == true)
+        SubItem item;
+        if (blNew)
+        {
+            item = new();
+        }
+        else
+        {
+            item = await ConfigDbQuery.GetSubItem(_config.SubIndexId);
+            if (item is null)
+            {
+                return;
+            }
+        }
+        var subEditViewModel = new SubEditViewModel(item);
+        if (await AppManager.Instance.WindowDialog.ShowDialogAsync(subEditViewModel) == true)
         {
             await RefreshSubscriptions();
+            await SubSelectedChangedAsync();
         }
     }
 
-    public async Task UpdateSubscriptionProcess(string subId, bool blProxy)
+    private async Task DeleteSubAsync()
     {
-        await Task.Run(async () =>
+        var item = await ConfigDbQuery.GetSubItem(_config.SubIndexId);
+        if (item is null)
         {
-            var handler = new SubscriptionHandler(_config, blProxy, UpdateTaskHandler);
-            await handler.UpdateProcess(subId);
-        });
+            return;
+        }
+
+        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
+        {
+            return;
+        }
+        await ConfigDbHandler.DeleteSubItem(item.Id);
+
+        await RefreshSubscriptions();
+        await SubSelectedChangedAsync();
     }
 
     #endregion Subscription
-
-    #region Setting
-
-    private async Task OptionSettingAsync()
-    {
-        var settingViewModel = new OptionSettingViewModel();
-        var ret = await AppManager.Instance.WindowDialog.ShowDialogAsync(settingViewModel);
-        if (ret == true)
-        {
-            MainGirdOrientation = _config.UiItem.MainGirdOrientation;
-            RxSchedulers.MainThreadScheduler.Schedule(async () =>
-            {
-                await StatusBarViewModel.InboundDisplayStatus();
-            });
-            await Reload();
-        }
-    }
-
-    private async Task RoutingSettingAsync()
-    {
-        var routingSettingViewModel = new RoutingSettingViewModel();
-        var ret = await AppManager.Instance.WindowDialog.ShowDialogAsync(routingSettingViewModel);
-        if (ret == true)
-        {
-            await ConfigDbHandler.InitBuiltinRouting();
-            RxSchedulers.MainThreadScheduler.Schedule(async () =>
-            {
-                await StatusBarViewModel.RefreshRoutingsMenu();
-            });
-            await Reload();
-        }
-    }
-
-    private async Task DNSSettingAsync()
-    {
-        var dnsSettingViewModel = new DNSSettingViewModel();
-        var ret = await AppManager.Instance.WindowDialog.ShowDialogAsync(dnsSettingViewModel);
-        if (ret == true)
-        {
-            await Reload();
-        }
-    }
-
-    private async Task FullConfigTemplateAsync()
-    {
-        var fullConfigTemplateViewModel = new FullConfigTemplateViewModel();
-        var ret = await AppManager.Instance.WindowDialog.ShowDialogAsync(fullConfigTemplateViewModel);
-        if (ret == true)
-        {
-            await Reload();
-        }
-    }
-
-    private async Task ClearServerStatistics()
-    {
-        await StatisticsManager.Instance.ClearAllServerStatistics();
-        await RefreshServersDispatcherAsync();
-    }
-
-    private async Task OpenTheFileLocation()
-    {
-        var path = Utils.StartupPath();
-        if (Utils.IsWindows())
-        {
-            ProcUtils.ProcessStart(path);
-        }
-        else if (Utils.IsLinux())
-        {
-            ProcUtils.ProcessStart("xdg-open", path);
-        }
-        else if (Utils.IsMacOS())
-        {
-            ProcUtils.ProcessStart("open", path);
-        }
-        await Task.CompletedTask;
-    }
-
-    #endregion Setting
-
-    #region core job
-
-    private bool _hasNextReloadJob = false;
-    private readonly SemaphoreSlim _reloadSemaphore = new(1, 1);
-
-    public async Task Reload()
-    {
-        //If there are unfinished reload job, marked with next job.
-        if (!await _reloadSemaphore.WaitAsync(0))
-        {
-            _hasNextReloadJob = true;
-            return;
-        }
-
-        if (DesignMode)
-        {
-            _reloadSemaphore.Release();
-            return;
-        }
-
-        try
-        {
-            SetReloadEnabled(false);
-
-            RxSchedulers.MainThreadScheduler.Schedule(() =>
-            {
-                if (TabMainSelectedIndex < 0)
-                {
-                    TabMainSelectedIndex = 0;
-                }
-            });
-            var profileItem = await ConfigTextHandler.GetDefaultServer();
-            if (profileItem == null)
-            {
-                NoticeManager.Instance.Enqueue(ResUI.CheckServerSettings);
-                return;
-            }
-            var allResult = await CoreConfigContextBuilder.BuildAll(_config, profileItem);
-            if (NoticeManager.Instance.NotifyValidatorResult(allResult.CombinedValidatorResult) && !allResult.Success)
-            {
-                return;
-            }
-
-            await Task.Run(async () =>
-            {
-                await LoadCore(allResult.MainResult.Context, allResult.PreSocksResult?.Context);
-                await SysProxyHandler.UpdateSysProxy(_config, false);
-                await Task.Delay(1000);
-            });
-            RxSchedulers.MainThreadScheduler.Schedule(async () =>
-            {
-                var result = await StatusBarViewModel.TestServerAvailability();
-                if (result == null || profileItem.IndexId.IsNullOrEmpty())
-                {
-                    return;
-                }
-
-                await ProfilesViewModel.SetSpeedTestResult(new()
-                {
-                    IndexId = profileItem.IndexId,
-                    IpInfo = result.Ip,
-                    Delay = result.Time > 0 ? result.Time.ToString() : null
-                });
-            });
-
-            var showClashUI = AppManager.Instance.IsRunningCore(ECoreType.sing_box);
-            if (showClashUI)
-            {
-                //await Observable.Start(async () =>
-                //{
-                //    await ClashProxiesViewModel.ProxiesReload();
-                //}, RxSchedulers.MainThreadScheduler);
-                await Signal.FromAsync(async () =>
-                    {
-                        await ClashProxiesViewModel.ProxiesReload();
-                        return RxVoid.Default;
-                    }).SubscribeOn(RxSchedulers.MainThreadScheduler)
-                    .ToTask();
-            }
-
-            ReloadResult(showClashUI);
-        }
-        finally
-        {
-            SetReloadEnabled(true);
-            _reloadSemaphore.Release();
-            //If there is a next reload job, execute it.
-            if (_hasNextReloadJob)
-            {
-                _hasNextReloadJob = false;
-                await Reload();
-            }
-        }
-    }
-
-    private void ReloadResult(bool showClashUI)
-    {
-        RxSchedulers.MainThreadScheduler.Schedule(() =>
-        {
-            ShowClashUI = showClashUI;
-            if (!showClashUI || TabMainSelectedIndex < 0)
-            {
-                TabMainSelectedIndex = 0;
-            }
-        });
-    }
-
-    private void SetReloadEnabled(bool enabled)
-    {
-        RxSchedulers.MainThreadScheduler.Schedule(() => BlReloadEnabled = enabled);
-    }
-
-    private async Task LoadCore(CoreConfigContext? mainContext, CoreConfigContext? preContext)
-    {
-        await CoreManager.Instance.LoadCore(mainContext, preContext);
-    }
-
-    #endregion core job
-
-    #region Presets
-
-    public async Task ApplyRegionalPreset(EPresetType type)
-    {
-        await ConfigDbHandler.ApplyRegionalPreset(type);
-        await ConfigDbHandler.InitRouting();
-        RxSchedulers.MainThreadScheduler.Schedule(async () =>
-        {
-            await StatusBarViewModel.RefreshRoutingsMenu();
-        });
-
-        await ConfigTextHandler.SaveConfig();
-        using var downloadService = await DownloadService.CreateDownloadServiceWithCheck();
-        await new UpdateService(downloadService, _config, UpdateTaskHandler).UpdateGeoFileAll();
-        await Reload();
-    }
-
-    #endregion Presets
 }
