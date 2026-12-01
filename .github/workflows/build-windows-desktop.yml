@@ -21,10 +21,11 @@ jobs:
         run: |
           dotnet publish v2rayN/v2rayN.Desktop/v2rayN.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish/v2rayN-win-x64
 
-      - name: Download Cores (Xray, sing-box, mihomo)
+      - name: Download Cores & Geo Rules (bin)
         shell: pwsh
         run: |
           $binDir = "./publish/v2rayN-win-x64/bin"
+          New-Item -ItemType Directory -Force -Path $binDir | Out-Null
 
           # 1. Xray-core
           $xrayDir = "$binDir/xray"
@@ -57,6 +58,13 @@ jobs:
           Expand-Archive -Path "mihomo.zip" -DestinationPath "./mihomo_tmp" -Force
           Get-ChildItem -Path "./mihomo_tmp" -Filter "*.exe" | Move-Item -Destination "$mihomoDir/mihomo.exe" -Force
           Remove-Item "mihomo.zip", "./mihomo_tmp" -Recurse -Force
+
+          # 4. GeoIP / GeoSite / Country.mmdb / geoip.metadb
+          Invoke-WebRequest -Uri "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat" -OutFile "$binDir/geoip.dat"
+          Invoke-WebRequest -Uri "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat" -OutFile "$binDir/geosite.dat"
+          Invoke-WebRequest -Uri "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip-only-cn-private.dat" -OutFile "$binDir/geoip-only-cn-private.dat"
+          Invoke-WebRequest -Uri "https://github.com/MetaCubeX/meta-rules-dat/releases/latest/download/country.mmdb" -OutFile "$binDir/Country.mmdb"
+          Invoke-WebRequest -Uri "https://github.com/MetaCubeX/meta-rules-dat/releases/latest/download/geoip.metadb" -OutFile "$binDir/geoip.metadb"
 
       - name: Zip Package
         shell: pwsh
