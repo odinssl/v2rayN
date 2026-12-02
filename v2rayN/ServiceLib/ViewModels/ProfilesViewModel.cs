@@ -386,7 +386,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         });
     }
 
-    private string ResolveSpeedVal(string indexId, double speed, string? message)
+    private string ResolveSpeedVal(string indexId, decimal speed, string? message)
     {
         if (_activeRealSpeedTests.TryGetValue(indexId, out var activeEntry))
         {
