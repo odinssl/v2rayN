@@ -95,6 +95,8 @@ public partial class ProfilesViewModel : MyReactiveObject
     public ReactiveCommand<RxVoid, RxVoid> RealSpeedTestAllCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> RealSpeedTestSingleCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> SetDefaultServerByItemCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> PlaySystemProxyByItemCmd { get; }
+    public ReactiveCommand<ProfileItemModel, RxVoid> PlayTunModeByItemCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> EditServerByItemCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> ShareServerByItemCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> RemoveServerByItemCmd { get; }
@@ -248,6 +250,19 @@ public partial class ProfilesViewModel : MyReactiveObject
         SetDefaultServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
         {
             if (item != null) await SetDefaultServer(item.IndexId);
+        });
+        PlaySystemProxyByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
+        {
+            if (item == null) return;
+            await SetDefaultServer(item.IndexId);
+            AppEvents.SysProxyChangeRequested.Publish(ESysProxyType.ForcedChange);
+        });
+        PlayTunModeByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
+        {
+            if (item == null) return;
+            await SetDefaultServer(item.IndexId);
+            AppEvents.SysProxyChangeRequested.Publish(ESysProxyType.ForcedClear);
+            StatusBarViewModel.Instance.EnableTun = true;
         });
         EditServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
         {
