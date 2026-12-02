@@ -21,6 +21,7 @@
     <Window.Styles>
         <Style Selector="ContentControl.fullSpan">
             <Setter Property="Grid.ColumnSpan" Value="3" />
+            <Setter Property="Grid.RowSpan" Value="3" />
         </Style>
     </Window.Styles>
     <dialogHost:DialogHost CloseOnClickAway="True" DisableOpeningAnimation="True">
@@ -127,20 +128,16 @@
                     x:Name="tabProfiles"
                     Grid.Column="0"
                     HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
                     HorizontalContentAlignment="Stretch"
-                    x:CompileBindings="False"
-                    Classes.fullSpan="{Binding !IsVisible, ElementName=tabDockPanel}" />
+                    VerticalContentAlignment="Stretch" />
                 <GridSplitter
                     x:Name="gridSplitter"
                     Grid.Column="1"
-                    HorizontalAlignment="Stretch"
-                    x:CompileBindings="False"
-                    IsVisible="{Binding !Content.DataContext.IsMinimalUi, ElementName=tabProfiles, FallbackValue=False}" />
+                    HorizontalAlignment="Stretch" />
                 <DockPanel
                     x:Name="tabDockPanel"
-                    Grid.Column="2"
-                    x:CompileBindings="False"
-                    IsVisible="{Binding !Content.DataContext.IsMinimalUi, ElementName=tabProfiles, FallbackValue=False}">
+                    Grid.Column="2">
                     <TabStrip
                         x:Name="tabStripH"
                         Margin="{StaticResource MarginLr8}"
