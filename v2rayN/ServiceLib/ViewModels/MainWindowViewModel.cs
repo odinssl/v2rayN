@@ -276,6 +276,15 @@ public partial class MainWindowViewModel : MyReactiveObject
             .ObserveOn(RxSchedulers.MainThreadScheduler)
             .SubscribeAsync(async _ => await RefreshServersDispatcherAsync());
 
+        ProfilesViewModel.ImportFromClipboardRequested
+            .AsObservable()
+            .ObserveOn(RxSchedulers.MainThreadScheduler)
+            .SubscribeAsync(async _ =>
+            {
+                var text = await ReadTextFromClipboardInteraction.HandleSafe(RxVoid.Default);
+                await ProfilesViewModel.ImportFromClipboardWithTextAsync(text);
+            });
+
         var vmReloadRequestedList = new List<IObservable<RxVoid>>
         {
             ProfilesViewModel.ReloadRequested.AsObservable(),
