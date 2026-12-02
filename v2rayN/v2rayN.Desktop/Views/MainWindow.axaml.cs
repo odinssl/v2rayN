@@ -451,12 +451,20 @@ public partial class MainWindow : WindowBase<MainWindowViewModel>
                 Grid.SetRow(tabProfiles, 0);
                 Grid.SetRow(gridSplitter, 0);
                 Grid.SetRow(tabDockPanel, 0);
+                Grid.SetRowSpan(tabProfiles, 1);
                 tabStripH.IsVisible = true;
                 tabStripV.IsVisible = false;
-                gridSplitter.IsVisible = true;
                 gridSplitter.HorizontalAlignment = HorizontalAlignment.Stretch;
                 tabContent.Content = null;
                 tabProfiles.Content = _profilesView;
+                this.WhenAnyValue(x => x.ViewModel!.ProfilesViewModel.IsMinimalUi)
+                    .ObserveOn(RxSchedulers.MainThreadScheduler)
+                    .Subscribe(isMinimal =>
+                    {
+                        tabDockPanel.IsVisible = !isMinimal;
+                        gridSplitter.IsVisible = !isMinimal;
+                        Grid.SetColumnSpan(tabProfiles, isMinimal ? 3 : 1);
+                    }).DisposeWith(currentLayoutDisposables);
                 this.WhenAnyValue(x => x.ViewModel!.ShowClashUI)
                     .ObserveOn(RxSchedulers.MainThreadScheduler)
                     .Subscribe(show =>
@@ -498,12 +506,20 @@ public partial class MainWindow : WindowBase<MainWindowViewModel>
                 Grid.SetColumn(tabProfiles, 0);
                 Grid.SetColumn(gridSplitter, 0);
                 Grid.SetColumn(tabDockPanel, 0);
+                Grid.SetColumnSpan(tabProfiles, 1);
                 tabStripV.IsVisible = true;
                 tabStripH.IsVisible = false;
-                gridSplitter.IsVisible = true;
                 gridSplitter.VerticalAlignment = VerticalAlignment.Stretch;
                 tabContent.Content = null;
                 tabProfiles.Content = _profilesView;
+                this.WhenAnyValue(x => x.ViewModel!.ProfilesViewModel.IsMinimalUi)
+                    .ObserveOn(RxSchedulers.MainThreadScheduler)
+                    .Subscribe(isMinimal =>
+                    {
+                        tabDockPanel.IsVisible = !isMinimal;
+                        gridSplitter.IsVisible = !isMinimal;
+                        Grid.SetRowSpan(tabProfiles, isMinimal ? 3 : 1);
+                    }).DisposeWith(currentLayoutDisposables);
                 this.WhenAnyValue(x => x.ViewModel!.ShowClashUI)
                     .ObserveOn(RxSchedulers.MainThreadScheduler)
                     .Subscribe(show =>
@@ -545,9 +561,12 @@ public partial class MainWindow : WindowBase<MainWindowViewModel>
                 Grid.SetRow(tabProfiles, 0);
                 Grid.SetRow(gridSplitter, 0);
                 Grid.SetRow(tabDockPanel, 0);
+                Grid.SetRowSpan(tabProfiles, 1);
+                Grid.SetColumnSpan(tabProfiles, 1);
                 tabStripV.IsVisible = true;
                 tabStripH.IsVisible = false;
                 gridSplitter.IsVisible = false;
+                tabDockPanel.IsVisible = true;
                 tabContent.Content = null;
                 tabProfiles.Content = null;
                 this.WhenAnyValue(x => x.ViewModel!.ShowClashUI)
