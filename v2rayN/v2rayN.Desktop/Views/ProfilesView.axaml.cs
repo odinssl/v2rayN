@@ -34,7 +34,6 @@ public partial class ProfilesView : ReactiveUserControl<ProfilesViewModel>
             // this.OneWayBind(ViewModel, vm => vm.SubItems, v => v.lstGroup.ItemsSource).DisposeWith(disposables);
             this.Bind(ViewModel, vm => vm.SelectedSub, v => v.lstGroup.SelectedItem).DisposeWith(disposables);
             this.Bind(ViewModel, vm => vm.ServerFilter, v => v.txtServerFilter.Text).DisposeWith(disposables);
-            this.BindCommand(ViewModel, vm => vm.AddSubCmd, v => v.btnAddSub).DisposeWith(disposables);
             this.BindCommand(ViewModel, vm => vm.EditSubCmd, v => v.btnEditSub).DisposeWith(disposables);
             this.BindCommand(ViewModel, vm => vm.EditSubCmd, v => v.menuSubEdit).DisposeWith(disposables);
             this.BindCommand(ViewModel, vm => vm.AddSubCmd, v => v.menuSubAdd).DisposeWith(disposables);
@@ -123,6 +122,13 @@ public partial class ProfilesView : ReactiveUserControl<ProfilesViewModel>
                 var strData = interaction.Input;
                 await AvaUtils.SetClipboardData(this, strData);
                 interaction.SetOutput(RxVoid.Default);
+            }).DisposeWith(disposables);
+
+            ViewModel.ReadTextFromClipboardInteraction.RegisterHandler(async interaction =>
+            {
+                var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+                var text = clipboard != null ? await clipboard.GetTextAsync() : null;
+                interaction.SetOutput(text);
             }).DisposeWith(disposables);
 
             ViewModel.ProfilesFocusInteraction.RegisterHandler(interaction =>
