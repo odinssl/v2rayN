@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace ServiceLib.ViewModels;
 
 public partial class ProfilesViewModel : MyReactiveObject
@@ -19,6 +21,10 @@ public partial class ProfilesViewModel : MyReactiveObject
     private readonly Dictionary<string, bool> _dicHeaderSort = new();
     private SpeedtestService? _speedtestService;
     private string? _pendingSelectIndexId;
+    private readonly ConcurrentDictionary<string, string> _realSpeedTextCache = new();
+    private readonly ConcurrentDictionary<string, (string Message, DateTime UpdatedAt)> _activeRealSpeedTests = new();
+    private int _activeRealSpeedSessions;
+    private bool _isRealSpeedTestAllRunning;
 
     #endregion private prop
 
@@ -328,6 +334,87 @@ public partial class ProfilesViewModel : MyReactiveObject
         ReloadRequested.Publish();
     }
 
+    private static bool IsTestingSpeedText(string? text)
+    {
+        return !string.IsNullOrWhiteSpace(text)
+            && text.Contains("Testing", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsRealSpeedInProgressText(string? text)
+    {
+        return !string.IsNullOrWhiteSpace(text)
+            && (text.Contains("Testing DL", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("Testing UL", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsFailureSpeedText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        return text.StartsWith("-")
+            || text.Equals("0", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Fail", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Error", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Timeout", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void MarkRealSpeedFailed(string indexId)
+    {
+        _activeRealSpeedTests.TryRemove(indexId, out _);
+        _realSpeedTextCache[indexId] = "Failed";
+
+        var item = ProfileItems.FirstOrDefault(it => it.IndexId == indexId);
+        if (item != null)
+        {
+            item.SpeedVal = "Failed";
+            if (item.Delay <= 0)
+            {
+                item.Delay = -1;
+                item.DelayVal = "-1";
+            }
+        }
+    }
+
+    private async Task WatchRealSpeedTestTimeoutAsync(string indexId, DateTime startedAt, TimeSpan timeout)
+    {
+        await Task.Delay(timeout);
+        RxSchedulers.MainThreadScheduler.Schedule(() =>
+        {
+            if (_activeRealSpeedTests.TryGetValue(indexId, out var current) && current.UpdatedAt == startedAt)
+            {
+                MarkRealSpeedFailed(indexId);
+            }
+        });
+    }
+
+    private string ResolveSpeedVal(string indexId, double speed, string? message)
+    {
+        if (_activeRealSpeedTests.TryGetValue(indexId, out var activeEntry))
+        {
+            return activeEntry.Message;
+        }
+
+        if (_realSpeedTextCache.TryGetValue(indexId, out var cachedText))
+        {
+            return cachedText;
+        }
+
+        if (speed > 0)
+        {
+            return $"{speed:F2} Mbps";
+        }
+
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            if (IsTestingSpeedText(message))
+            {
+                return "Failed";
+            }
+            return message;
+        }
+
+        return string.Empty;
+    }
+
     public async Task SetSpeedTestResult(SpeedTestResult result)
     {
         if (result.IndexId.IsNullOrEmpty())
@@ -336,22 +423,59 @@ public partial class ProfilesViewModel : MyReactiveObject
             NoticeManager.Instance.Enqueue(result.Delay);
             return;
         }
+
         var item = ProfileItems.FirstOrDefault(it => it.IndexId == result.IndexId);
-        if (item == null)
-        {
-            return;
-        }
+        var delayFailed = false;
 
         if (result.Delay.IsNotEmpty())
         {
-            item.Delay = result.Delay.ToInt();
-            item.DelayVal = result.Delay ?? string.Empty;
+            var delayVal = result.Delay.ToInt();
+            if (delayVal <= 0)
+            {
+                delayFailed = true;
+            }
+            if (item != null)
+            {
+                item.Delay = delayVal;
+                item.DelayVal = result.Delay ?? string.Empty;
+            }
         }
+
         if (result.Speed.IsNotEmpty())
         {
-            item.SpeedVal = result.Speed ?? string.Empty;
+            var speedText = result.Speed ?? string.Empty;
+            if (IsTestingSpeedText(speedText))
+            {
+                // Ignore late Testing DL/UL updates from timed-out real speedtests
+                if (IsRealSpeedInProgressText(speedText) && Volatile.Read(ref _activeRealSpeedSessions) <= 0)
+                {
+                    return;
+                }
+
+                var now = DateTime.UtcNow;
+                _activeRealSpeedTests[result.IndexId] = (speedText, now);
+                if (item != null)
+                {
+                    item.SpeedVal = speedText;
+                }
+                _ = WatchRealSpeedTestTimeoutAsync(result.IndexId, now, TimeSpan.FromSeconds(35));
+            }
+            else
+            {
+                _activeRealSpeedTests.TryRemove(result.IndexId, out _);
+                _realSpeedTextCache[result.IndexId] = speedText;
+                if (item != null)
+                {
+                    item.SpeedVal = speedText;
+                }
+            }
         }
-        if (result.IpInfo.IsNotEmpty())
+        else if (delayFailed && _activeRealSpeedTests.ContainsKey(result.IndexId))
+        {
+            MarkRealSpeedFailed(result.IndexId);
+        }
+
+        if (result.IpInfo.IsNotEmpty() && item != null)
         {
             item.IpInfo = result.IpInfo ?? string.Empty;
         }
@@ -482,7 +606,7 @@ public partial class ProfilesViewModel : MyReactiveObject
                         Delay = t33?.Delay ?? 0,
                         Speed = t33?.Speed ?? 0,
                         DelayVal = t33?.Delay != 0 ? $"{t33?.Delay}" : string.Empty,
-                        SpeedVal = t33?.Speed > 0 ? $"{t33?.Speed}" : t33?.Message ?? string.Empty,
+                        SpeedVal = ResolveSpeedVal(t.IndexId, t33?.Speed ?? 0, t33?.Message),
                         IpInfo = t33?.IpInfo ?? string.Empty,
                         TodayDown = t22 == null ? "" : Utils.HumanFy(t22.TodayDown),
                         TodayUp = t22 == null ? "" : Utils.HumanFy(t22.TodayUp),
@@ -708,6 +832,10 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public async Task RemoveInvalidServerResult()
     {
+        foreach (var kvp in _realSpeedTextCache.Where(x => IsFailureSpeedText(x.Value)).ToList())
+        {
+            _realSpeedTextCache.TryRemove(kvp.Key, out _);
+        }
         var count = await ConfigDbHandler.RemoveInvalidServerResult(_config.SubIndexId);
         await RefreshServers();
         NoticeManager.Instance.Enqueue(string.Format(ResUI.RemoveInvalidServerResultTip, count));
@@ -842,33 +970,51 @@ public partial class ProfilesViewModel : MyReactiveObject
         var profile = await ConfigDbQuery.GetProfileItem(item.IndexId);
         if (profile == null) return;
 
+        var indexId = item.IndexId;
+        var startTime = DateTime.UtcNow;
+        Interlocked.Increment(ref _activeRealSpeedSessions);
+        _activeRealSpeedTests[indexId] = ("Testing...", startTime);
+        item.SpeedVal = "Testing...";
+
         try
         {
             var testTask = GetOrCreateSpeedtestService().RunRealSpeedTestAsync([profile], 1);
             var completed = await Task.WhenAny(testTask, Task.Delay(TimeSpan.FromSeconds(25)));
-            if (completed != testTask)
-            {
-                item.Delay = -1;
-                item.DelayVal = "-1";
-                item.SpeedVal = "Failed";
-            }
-            else
+            if (completed == testTask)
             {
                 await testTask;
             }
         }
         catch
         {
-            item.Delay = -1;
-            item.DelayVal = "-1";
-            item.SpeedVal = "Failed";
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _activeRealSpeedSessions);
+            if (_activeRealSpeedTests.TryGetValue(indexId, out var current) && current.UpdatedAt == startTime)
+            {
+                MarkRealSpeedFailed(indexId);
+            }
+            else if (_activeRealSpeedTests.ContainsKey(indexId))
+            {
+                MarkRealSpeedFailed(indexId);
+            }
         }
     }
 
     public async Task RunRealSpeedTestAllAsync()
     {
+        if (_isRealSpeedTestAllRunning)
+        {
+            NoticeManager.Instance.Enqueue("Real Speedtest is already running.");
+            return;
+        }
+
         var lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort).ToList()));
         if (lstSelected is null || lstSelected.Count <= 0) return;
+
+        _isRealSpeedTestAllRunning = true;
+        Interlocked.Increment(ref _activeRealSpeedSessions);
 
         try
         {
@@ -877,6 +1023,20 @@ public partial class ProfilesViewModel : MyReactiveObject
         }
         catch
         {
+        }
+        finally
+        {
+            _isRealSpeedTestAllRunning = false;
+            Interlocked.Decrement(ref _activeRealSpeedSessions);
+
+            // Clean up any items stuck in "Testing..." state after completion or timeout
+            if (Volatile.Read(ref _activeRealSpeedSessions) <= 0)
+            {
+                foreach (var stuckId in _activeRealSpeedTests.Keys.ToList())
+                {
+                    MarkRealSpeedFailed(stuckId);
+                }
+            }
         }
     }
 
