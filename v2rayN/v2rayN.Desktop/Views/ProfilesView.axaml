@@ -16,6 +16,7 @@
     mc:Ignorable="d">
     <UserControl.Resources>
         <conv:DelayColorConverter x:Key="DelayColorConverter" />
+        <conv:SpeedColorConverter x:Key="SpeedColorConverter" />
     </UserControl.Resources>
     <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch" RowDefinitions="Auto,*">
         <WrapPanel Grid.Row="0" Margin="4">
@@ -175,6 +176,7 @@
                                     </Grid>
                                     <StackPanel Orientation="Horizontal" Spacing="10">
                                         <TextBlock
+                                            MaxWidth="260"
                                             FontSize="12"
                                             Opacity="0.7"
                                             TextTrimming="CharacterEllipsis"
@@ -186,7 +188,7 @@
                                         <TextBlock
                                             FontSize="12"
                                             FontWeight="Medium"
-                                            Foreground="{Binding Delay, Converter={StaticResource DelayColorConverter}}"
+                                            Foreground="{Binding SpeedVal, Converter={StaticResource SpeedColorConverter}}"
                                             Text="{Binding SpeedVal}" />
                                     </StackPanel>
                                 </StackPanel>
