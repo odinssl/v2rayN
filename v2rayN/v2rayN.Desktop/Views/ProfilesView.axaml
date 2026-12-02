@@ -215,12 +215,19 @@
                                         VerticalAlignment="Center"
                                         Spacing="4">
                                         <Button
-                                            Classes="IconButton Success"
-                                            Command="{Binding DataContext.SetDefaultServerByItemCmd, ElementName=Root}"
+                                            Padding="8,4"
+                                            Command="{Binding DataContext.PlaySystemProxyByItemCmd, ElementName=Root}"
                                             CommandParameter="{Binding}"
-                                            ToolTip.Tip="Connect / Set Active">
-                                            <PathIcon Data="{StaticResource SemiIconPlay}" Width="16" Height="16" />
-                                        </Button>
+                                            Content="Play System Proxy"
+                                            FontSize="11"
+                                            ToolTip.Tip="Set Active &amp; Set System Proxy" />
+                                        <Button
+                                            Padding="8,4"
+                                            Command="{Binding DataContext.PlayTunModeByItemCmd, ElementName=Root}"
+                                            CommandParameter="{Binding}"
+                                            Content="Play Tun Mode"
+                                            FontSize="11"
+                                            ToolTip.Tip="Set Active, Clear System Proxy &amp; Enable Tun" />
                                         <Button
                                             Classes="IconButton Success"
                                             Command="{Binding DataContext.RealSpeedTestSingleCmd, ElementName=Root}"
