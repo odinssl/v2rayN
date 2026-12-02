@@ -124,13 +124,6 @@ public partial class ProfilesView : ReactiveUserControl<ProfilesViewModel>
                 interaction.SetOutput(RxVoid.Default);
             }).DisposeWith(disposables);
 
-            ViewModel.ReadTextFromClipboardInteraction.RegisterHandler(async interaction =>
-            {
-                var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-                var text = clipboard != null ? await clipboard.GetTextAsync() : null;
-                interaction.SetOutput(text);
-            }).DisposeWith(disposables);
-
             ViewModel.ProfilesFocusInteraction.RegisterHandler(interaction =>
             {
                 lstProfiles.Focus();
