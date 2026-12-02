@@ -7,7 +7,6 @@ public partial class ProfilesViewModel : MyReactiveObject
     public Interaction<string, bool> ShowYesNoInteraction { get; } = new();
     public Interaction<ProfileItem, bool> SaveFileDialogInteraction { get; } = new();
     public Interaction<string, RxVoid> SetClipboardDataInteraction { get; } = new();
-    public Interaction<RxVoid, string?> ReadTextFromClipboardInteraction { get; } = new();
     public Interaction<RxVoid, RxVoid> ProfilesFocusInteraction { get; } = new();
     public Interaction<string, RxVoid> ShareServerInteraction { get; } = new();
     public Interaction<RxVoid, RxVoid> DispatcherRefreshServersBizInteraction { get; } = new();
@@ -15,6 +14,7 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public EventChannel<RxVoid> ReloadRequested { get; } = new();
     public EventChannel<RxVoid> RefreshServersRequested { get; } = new();
+    public EventChannel<RxVoid> ImportFromClipboardRequested { get; } = new();
 
     #region private prop
 
@@ -233,9 +233,9 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             IsMinimalUi = !IsMinimalUi;
         });
-        ImportFromClipboardCmd = ReactiveCommand.CreateFromTask(async () =>
+        ImportFromClipboardCmd = ReactiveCommand.Create(() =>
         {
-            await ImportFromClipboardAsync();
+            ImportFromClipboardRequested.Publish();
         });
         RealSpeedTestAllCmd = ReactiveCommand.CreateFromTask(async () =>
         {
@@ -1171,9 +1171,8 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     #region Subscription
 
-    private async Task ImportFromClipboardAsync()
+    public async Task ImportFromClipboardWithTextAsync(string? clipboardText)
     {
-        var clipboardText = await ReadTextFromClipboardInteraction.HandleSafe(RxVoid.Default);
         if (clipboardText.IsNullOrEmpty())
         {
             NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
