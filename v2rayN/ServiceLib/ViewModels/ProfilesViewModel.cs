@@ -1,1204 +1,611 @@
-using System.Collections.Concurrent;
+using Avalonia.Controls.DataGridDragDrop;
+using Avalonia.VisualTree;
+using DialogHostAvalonia;
+using v2rayN.Desktop.Common;
 
-namespace ServiceLib.ViewModels;
+namespace v2rayN.Desktop.Views;
 
-public partial class ProfilesViewModel : MyReactiveObject
+public partial class ProfilesView : ReactiveUserControl<ProfilesViewModel>
 {
-    public Interaction<string, bool> ShowYesNoInteraction { get; } = new();
-    public Interaction<ProfileItem, bool> SaveFileDialogInteraction { get; } = new();
-    public Interaction<string, RxVoid> SetClipboardDataInteraction { get; } = new();
-    public Interaction<RxVoid, RxVoid> ProfilesFocusInteraction { get; } = new();
-    public Interaction<string, RxVoid> ShareServerInteraction { get; } = new();
-    public Interaction<RxVoid, RxVoid> DispatcherRefreshServersBizInteraction { get; } = new();
-    public Interaction<RxVoid, RxVoid> AdjustMainLvColWidthInteraction { get; } = new();
+    private static Config _config;
+    private static readonly string _tag = "ProfilesView";
+    private bool _isDndRegistered = false;
 
-    public EventChannel<RxVoid> ReloadRequested { get; } = new();
-    public EventChannel<RxVoid> RefreshServersRequested { get; } = new();
-
-    #region private prop
-
-    private string _serverFilter = string.Empty;
-    private readonly Dictionary<string, bool> _dicHeaderSort = new();
-    private SpeedtestService? _speedtestService;
-    private string? _pendingSelectIndexId;
-    private readonly ConcurrentDictionary<string, string> _realSpeedTextCache = new();
-    private readonly ConcurrentDictionary<string, (string Message, DateTime UpdatedAt)> _activeRealSpeedTests = new();
-    private int _activeRealSpeedSessions;
-    private bool _isRealSpeedTestAllRunning;
-
-    #endregion private prop
-
-    #region ObservableCollection
-
-    public BulkObservableCollection<ProfileItemModel> ProfileItems { get; } = [];
-
-    public BulkObservableCollection<SubItem> SubItems { get; } = [];
-
-    [Reactive]
-    public partial ProfileItemModel SelectedProfile { get; set; }
-
-    public IList<ProfileItemModel> SelectedProfiles { get; set; }
-
-    [Reactive]
-    public partial SubItem SelectedSub { get; set; }
-
-    [Reactive]
-    public partial SubItem SelectedMoveToGroup { get; set; }
-
-    [Reactive]
-    public partial string ServerFilter { get; set; }
-
-    [Reactive]
-    public partial bool IsMinimalUi { get; set; }
-
-    #endregion ObservableCollection
-
-    #region Menu
-
-    //servers delete
-    public ReactiveCommand<RxVoid, RxVoid> EditServerCmd { get; }
-
-    public ReactiveCommand<RxVoid, RxVoid> RemoveServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RemoveDuplicateServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> CopyServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SetDefaultServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> ShareServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> GenGroupAllServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> GenGroupRegionServerCmd { get; }
-
-    //servers move
-    public ReactiveCommand<RxVoid, RxVoid> MoveTopCmd { get; }
-
-    public ReactiveCommand<RxVoid, RxVoid> MoveUpCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveDownCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> MoveBottomCmd { get; }
-    public ReactiveCommand<SubItem, RxVoid> MoveToGroupCmd { get; }
-
-    //servers ping
-    public ReactiveCommand<RxVoid, RxVoid> MixedTestServerCmd { get; }
-
-    public ReactiveCommand<RxVoid, RxVoid> TcpingServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RealPingServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> UdpTestServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SpeedServerCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> SortServerResultCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RemoveInvalidServerResultCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> FastRealPingCmd { get; }
-
-    //minimal ui & real speedtest
-    public ReactiveCommand<RxVoid, RxVoid> ToggleMinimalUiCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> RealSpeedTestAllCmd { get; }
-    public ReactiveCommand<ProfileItemModel, RxVoid> RealSpeedTestSingleCmd { get; }
-    public ReactiveCommand<ProfileItemModel, RxVoid> SetDefaultServerByItemCmd { get; }
-    public ReactiveCommand<ProfileItemModel, RxVoid> EditServerByItemCmd { get; }
-    public ReactiveCommand<ProfileItemModel, RxVoid> ShareServerByItemCmd { get; }
-    public ReactiveCommand<ProfileItemModel, RxVoid> RemoveServerByItemCmd { get; }
-
-    //servers export
-    public ReactiveCommand<RxVoid, RxVoid> Export2ClientConfigCmd { get; }
-
-    public ReactiveCommand<RxVoid, RxVoid> Export2ClientConfigClipboardCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> Export2ShareUrlCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> Export2ShareUrlBase64Cmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> Export2InnerUriCmd { get; }
-
-    public ReactiveCommand<RxVoid, RxVoid> AddSubCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> EditSubCmd { get; }
-    public ReactiveCommand<RxVoid, RxVoid> DeleteSubCmd { get; }
-
-    #endregion Menu
-
-    #region Init
-
-    public ProfilesViewModel()
+    public ProfilesView()
     {
+        InitializeComponent();
+
         _config = ConfigTextHandler.Config;
-        IsMinimalUi = true;
 
-        #region WhenAnyValue && ReactiveCommand
+        menuSelectAll.Click += menuSelectAll_Click;
+        btnAutofitColumnWidth.Click += BtnAutofitColumnWidth_Click;
+        txtServerFilter.KeyDown += TxtServerFilter_KeyDown;
+        lstProfiles.KeyDown += LstProfiles_KeyDown;
+        lstProfiles.SelectionChanged += lstProfiles_SelectionChanged;
+        lstProfiles.DoubleTapped += LstProfiles_DoubleTapped;
+        lstProfiles.Sorting += LstProfiles_Sorting;
+        SetupColumnHeaderContextMenu();
 
-        var canEditRemove = this.WhenAnyValue(
-           x => x.SelectedProfile,
-           selectedSource => selectedSource != null && !selectedSource.IndexId.IsNullOrEmpty());
+        this.WhenActivated(disposables =>
+        {
+            this.OneWayBind(ViewModel, vm => vm.ProfileItems, v => v.lstProfiles.ItemsSource).DisposeWith(disposables);
+            this.Bind(ViewModel, vm => vm.SelectedProfile, v => v.lstProfiles.SelectedItem).DisposeWith(disposables);
 
-        this.WhenAnyValue(x => x.SelectedSub)
-            .Where(y => y != null && !y.Remarks.IsNullOrEmpty() && _config.SubIndexId != y.Id)
-            .SubscribeAsync(async _ => await SubSelectedChangedAsync());
-        this.WhenAnyValue(x => x.SelectedMoveToGroup)
-            .Where(y => y != null && !y.Remarks.IsNullOrEmpty())
-            .SubscribeAsync(async _ => await MoveToGroup());
+            // this.OneWayBind(ViewModel, vm => vm.SubItems, v => v.lstGroup.ItemsSource).DisposeWith(disposables);
+            this.Bind(ViewModel, vm => vm.SelectedSub, v => v.lstGroup.SelectedItem).DisposeWith(disposables);
+            this.Bind(ViewModel, vm => vm.ServerFilter, v => v.txtServerFilter.Text).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.EditSubCmd, v => v.btnEditSub).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.EditSubCmd, v => v.menuSubEdit).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.AddSubCmd, v => v.menuSubAdd).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.DeleteSubCmd, v => v.menuSubDelete).DisposeWith(disposables);
 
-        this.WhenAnyValue(x => x.ServerFilter)
-            .Where(y => y != null && _serverFilter != y)
-            .SubscribeAsync(async _ => await ServerFilterChanged());
+            //servers delete
+            this.BindCommand(ViewModel, vm => vm.EditServerCmd, v => v.menuEditServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.RemoveServerCmd, v => v.menuRemoveServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.RemoveDuplicateServerCmd, v => v.menuRemoveDuplicateServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.CopyServerCmd, v => v.menuCopyServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.SetDefaultServerCmd, v => v.menuSetDefaultServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.ShareServerCmd, v => v.menuShareServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.GenGroupAllServerCmd, v => v.menuGenGroupAllServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.GenGroupRegionServerCmd, v => v.menuGenGroupRegionServer).DisposeWith(disposables);
 
-        //servers delete
-        EditServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await EditServerAsync();
-        }, canEditRemove);
-        RemoveServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await RemoveServerAsync();
-        }, canEditRemove);
-        RemoveDuplicateServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await RemoveDuplicateServer();
-        });
-        CopyServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await CopyServer();
-        }, canEditRemove);
-        SetDefaultServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await SetDefaultServer();
-        }, canEditRemove);
-        ShareServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await ShareServerAsync();
-        }, canEditRemove);
-        GenGroupAllServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await GenGroupAllServer();
-        }, canEditRemove);
-        GenGroupRegionServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await GenGroupRegionServer();
-        }, canEditRemove);
+            //servers move
+            //this.OneWayBind(ViewModel, vm => vm.SubItems, v => v.cmbMoveToGroup.ItemsSource).DisposeWith(disposables);
+            //this.Bind(ViewModel, vm => vm.SelectedMoveToGroup, v => v.cmbMoveToGroup.SelectedItem).DisposeWith(disposables);
 
-        //servers move
-        MoveTopCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await MoveServer(EMove.Top);
-        }, canEditRemove);
-        MoveUpCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await MoveServer(EMove.Up);
-        }, canEditRemove);
-        MoveDownCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await MoveServer(EMove.Down);
-        }, canEditRemove);
-        MoveBottomCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await MoveServer(EMove.Bottom);
-        }, canEditRemove);
-        MoveToGroupCmd = ReactiveCommand.CreateFromTask<SubItem>(async sub =>
-        {
-            SelectedMoveToGroup = sub;
-        });
+            this.BindCommand(ViewModel, vm => vm.MoveTopCmd, v => v.menuMoveTop).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.MoveUpCmd, v => v.menuMoveUp).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.MoveDownCmd, v => v.menuMoveDown).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.MoveBottomCmd, v => v.menuMoveBottom).DisposeWith(disposables);
 
-        //servers ping
-        FastRealPingCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await ServerSpeedtest(ESpeedActionType.FastRealping);
-        });
-        MixedTestServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await ServerSpeedtest(ESpeedActionType.Mixedtest);
-        });
-        TcpingServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await ServerSpeedtest(ESpeedActionType.Tcping);
-        }, canEditRemove);
-        RealPingServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await ServerSpeedtest(ESpeedActionType.Realping);
-        }, canEditRemove);
-        UdpTestServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await ServerSpeedtest(ESpeedActionType.UdpTest);
-        }, canEditRemove);
-        SpeedServerCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await ServerSpeedtest(ESpeedActionType.Speedtest);
-        }, canEditRemove);
-        SortServerResultCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await SortServer(nameof(EServerColName.DelayVal));
-        });
-        RemoveInvalidServerResultCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await RemoveInvalidServerResult();
-        });
+            //servers ping
+            this.BindCommand(ViewModel, vm => vm.MixedTestServerCmd, v => v.menuMixedTestServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.TcpingServerCmd, v => v.menuTcpingServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.RealPingServerCmd, v => v.menuRealPingServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.UdpTestServerCmd, v => v.menuUdpTestServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.SpeedServerCmd, v => v.menuSpeedServer).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.SortServerResultCmd, v => v.menuSortServerResult).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.RemoveInvalidServerResultCmd, v => v.menuRemoveInvalidServerResult).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.FastRealPingCmd, v => v.btnFastRealPing).DisposeWith(disposables);
 
-        //minimal ui & real speedtest
-        ToggleMinimalUiCmd = ReactiveCommand.Create(() =>
-        {
-            IsMinimalUi = !IsMinimalUi;
-        });
-        RealSpeedTestAllCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await RunRealSpeedTestAllAsync();
-        });
-        RealSpeedTestSingleCmd = ReactiveCommand.Create<ProfileItemModel>(item =>
-        {
-            _ = RunRealSpeedTestSingleAsync(item);
-        });
-        SetDefaultServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
-        {
-            if (item != null) await SetDefaultServer(item.IndexId);
-        });
-        EditServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
-        {
-            if (item != null)
+            //servers export
+            this.BindCommand(ViewModel, vm => vm.Export2ClientConfigCmd, v => v.menuExport2ClientConfig).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.Export2ClientConfigClipboardCmd, v => v.menuExport2ClientConfigClipboard).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.Export2ShareUrlCmd, v => v.menuExport2ShareUrl).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.Export2ShareUrlBase64Cmd, v => v.menuExport2ShareUrlBase64).DisposeWith(disposables);
+            this.BindCommand(ViewModel, vm => vm.Export2InnerUriCmd, v => v.menuExport2InnerUri).DisposeWith(disposables);
+
+            if (_config.UiItem.EnableDragDropSort && !_isDndRegistered)
             {
-                SelectedProfile = item;
-                await EditServerAsync();
-            }
-        });
-        ShareServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
-        {
-            if (item != null)
-            {
-                SelectedProfile = item;
-                await ShareServerAsync();
-            }
-        });
-        RemoveServerByItemCmd = ReactiveCommand.CreateFromTask<ProfileItemModel>(async item =>
-        {
-            if (item != null)
-            {
-                SelectedProfile = item;
-                SelectedProfiles = [item];
-                await RemoveServerAsync();
-            }
-        });
-
-        //servers export
-        Export2ClientConfigCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await Export2ClientConfigAsync(false);
-        }, canEditRemove);
-        Export2ClientConfigClipboardCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await Export2ClientConfigAsync(true);
-        }, canEditRemove);
-        Export2ShareUrlCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await Export2ShareUrlAsync(false);
-        }, canEditRemove);
-        Export2ShareUrlBase64Cmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await Export2ShareUrlAsync(true);
-        }, canEditRemove);
-        Export2InnerUriCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await Export2InnerUrlAsync();
-        }, canEditRemove);
-
-        //Subscription
-        AddSubCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await EditSubAsync(true);
-        });
-        EditSubCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await EditSubAsync(false);
-        });
-        DeleteSubCmd = ReactiveCommand.CreateFromTask(async () =>
-        {
-            await DeleteSubAsync();
-        });
-
-        #endregion WhenAnyValue && ReactiveCommand
-
-        #region AppEvents
-
-        AppEvents.DispatcherStatisticsRequested
-            .AsObservable()
-            .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .SubscribeAsync(async result => await UpdateStatistics(result));
-
-        #endregion AppEvents
-
-        _ = Init();
-    }
-
-    private async Task Init()
-    {
-        SelectedProfile = new();
-        SelectedSub = new();
-        SelectedMoveToGroup = new();
-
-        await RefreshSubscriptions();
-        //await RefreshServers();
-    }
-
-    #endregion Init
-
-    #region Actions
-
-    private void Reload()
-    {
-        ReloadRequested.Publish();
-    }
-
-    private static bool IsTestingSpeedText(string? text)
-    {
-        return !string.IsNullOrWhiteSpace(text)
-            && text.Contains("Testing", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsRealSpeedInProgressText(string? text)
-    {
-        return !string.IsNullOrWhiteSpace(text)
-            && (text.Contains("Testing DL", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("Testing UL", StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static bool IsFailureSpeedText(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return false;
-        return text.StartsWith("-")
-            || text.Equals("0", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("Fail", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("Error", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("Timeout", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private void MarkRealSpeedFailed(string indexId)
-    {
-        _activeRealSpeedTests.TryRemove(indexId, out _);
-        _realSpeedTextCache[indexId] = "Failed";
-
-        var item = ProfileItems.FirstOrDefault(it => it.IndexId == indexId);
-        if (item != null)
-        {
-            item.SpeedVal = "Failed";
-            if (item.Delay <= 0)
-            {
-                item.Delay = -1;
-                item.DelayVal = "-1";
-            }
-        }
-    }
-
-    private async Task WatchRealSpeedTestTimeoutAsync(string indexId, DateTime startedAt, TimeSpan timeout)
-    {
-        await Task.Delay(timeout);
-        RxSchedulers.MainThreadScheduler.Schedule(() =>
-        {
-            if (_activeRealSpeedTests.TryGetValue(indexId, out var current) && current.UpdatedAt == startedAt)
-            {
-                MarkRealSpeedFailed(indexId);
-            }
-        });
-    }
-
-    private string ResolveSpeedVal(string indexId, decimal speed, string? message)
-    {
-        if (_activeRealSpeedTests.TryGetValue(indexId, out var activeEntry))
-        {
-            return activeEntry.Message;
-        }
-
-        if (_realSpeedTextCache.TryGetValue(indexId, out var cachedText))
-        {
-            return cachedText;
-        }
-
-        if (speed > 0)
-        {
-            return $"{speed:F2} Mbps";
-        }
-
-        if (!string.IsNullOrWhiteSpace(message))
-        {
-            if (IsTestingSpeedText(message))
-            {
-                return "Failed";
-            }
-            return message;
-        }
-
-        return string.Empty;
-    }
-
-    public async Task SetSpeedTestResult(SpeedTestResult result)
-    {
-        if (result.IndexId.IsNullOrEmpty())
-        {
-            NoticeManager.Instance.SendMessageEx(result.Delay);
-            NoticeManager.Instance.Enqueue(result.Delay);
-            return;
-        }
-
-        var item = ProfileItems.FirstOrDefault(it => it.IndexId == result.IndexId);
-        var delayFailed = false;
-
-        if (result.Delay.IsNotEmpty())
-        {
-            var delayVal = result.Delay.ToInt();
-            if (delayVal <= 0)
-            {
-                delayFailed = true;
-            }
-            if (item != null)
-            {
-                item.Delay = delayVal;
-                item.DelayVal = result.Delay ?? string.Empty;
-            }
-        }
-
-        if (result.Speed.IsNotEmpty())
-        {
-            var speedText = result.Speed ?? string.Empty;
-            if (IsTestingSpeedText(speedText))
-            {
-                // Ignore late Testing DL/UL updates from timed-out real speedtests
-                if (IsRealSpeedInProgressText(speedText) && Volatile.Read(ref _activeRealSpeedSessions) <= 0)
+                lstProfiles.CanUserReorderRows = true;
+                lstProfiles.RowDragHandle = DataGridRowDragHandle.RowHeaderAndRow;
+                lstProfiles.RowDragHandleVisible = true;
+                var rowDragDropOptions = new DataGridRowDragDropOptions()
                 {
+                    AllowedEffects = DragDropEffects.Move,
+                    DragSelectedRows = true,
+                    SuppressSelectionDragFromDragHandle = true,
+                };
+                lstProfiles.RowDragDropOptions = rowDragDropOptions;
+                lstProfiles.RowDropHandler = new ProfileRowDropHandler(ViewModel);
+                _isDndRegistered = true;
+            }
+
+            ViewModel.ShowYesNoInteraction.RegisterHandler(async interaction =>
+            {
+                var message = interaction.Input;
+                var result = await UI.ShowYesNo(message);
+                interaction.SetOutput(result == ButtonResult.Yes);
+            }).DisposeWith(disposables);
+
+            ViewModel.SaveFileDialogInteraction.RegisterHandler(async interaction =>
+            {
+                var viewModel = ViewModel;
+                if (viewModel is null)
+                {
+                    interaction.SetOutput(false);
                     return;
                 }
-
-                var now = DateTime.UtcNow;
-                _activeRealSpeedTests[result.IndexId] = (speedText, now);
-                if (item != null)
+                var profileItem = interaction.Input;
+                var fileName = await UI.SaveFileDialog("");
+                if (fileName.IsNullOrEmpty())
                 {
-                    item.SpeedVal = speedText;
+                    interaction.SetOutput(false);
+                    return;
                 }
-                _ = WatchRealSpeedTestTimeoutAsync(result.IndexId, now, TimeSpan.FromSeconds(35));
-            }
-            else
+                await viewModel.Export2ClientConfigResult(fileName, profileItem);
+                interaction.SetOutput(true);
+            }).DisposeWith(disposables);
+
+            ViewModel.SetClipboardDataInteraction.RegisterHandler(async interaction =>
             {
-                _activeRealSpeedTests.TryRemove(result.IndexId, out _);
-                _realSpeedTextCache[result.IndexId] = speedText;
-                if (item != null)
+                var strData = interaction.Input;
+                await AvaUtils.SetClipboardData(this, strData);
+                interaction.SetOutput(RxVoid.Default);
+            }).DisposeWith(disposables);
+
+            ViewModel.ReadTextFromClipboardInteraction.RegisterHandler(async interaction =>
+            {
+                var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+                var text = clipboard != null ? await clipboard.GetTextAsync() : null;
+                interaction.SetOutput(text);
+            }).DisposeWith(disposables);
+
+            ViewModel.ProfilesFocusInteraction.RegisterHandler(interaction =>
+            {
+                lstProfiles.Focus();
+                interaction.SetOutput(RxVoid.Default);
+            }).DisposeWith(disposables);
+
+            ViewModel.ShareServerInteraction.RegisterHandler(async interaction =>
+            {
+                var url = interaction.Input;
+                if (url.IsNullOrEmpty())
                 {
-                    item.SpeedVal = speedText;
+                    interaction.SetOutput(RxVoid.Default);
+                    return;
                 }
-            }
-        }
-        else if (delayFailed && _activeRealSpeedTests.ContainsKey(result.IndexId))
-        {
-            MarkRealSpeedFailed(result.IndexId);
-        }
+                await ShareServer(url);
+                interaction.SetOutput(RxVoid.Default);
+            }).DisposeWith(disposables);
 
-        if (result.IpInfo.IsNotEmpty() && item != null)
-        {
-            item.IpInfo = result.IpInfo ?? string.Empty;
-        }
-        await Task.CompletedTask;
-    }
-
-    public async Task UpdateStatistics(ServerSpeedItem update)
-    {
-        if (!_config.GuiItem.EnableStatistics
-            || (update.ProxyUp + update.ProxyDown) <= 0
-            || DateTime.Now.Second % 3 != 0)
-        {
-            return;
-        }
-
-        try
-        {
-            var item = ProfileItems.FirstOrDefault(it => it.IndexId == update.IndexId);
-            if (item != null)
+            ViewModel.DispatcherRefreshServersBizInteraction.RegisterHandler(interaction =>
             {
-                item.TodayDown = Utils.HumanFy(update.TodayDown);
-                item.TodayUp = Utils.HumanFy(update.TodayUp);
-                item.TotalDown = Utils.HumanFy(update.TotalDown);
-                item.TotalUp = Utils.HumanFy(update.TotalUp);
-            }
-        }
-        catch
-        {
-        }
-        await Task.CompletedTask;
-    }
+                Dispatcher.UIThread.Post(RefreshServersBiz, DispatcherPriority.Default);
+                interaction.SetOutput(RxVoid.Default);
+            }).DisposeWith(disposables);
 
-    #endregion Actions
-
-    #region Servers && Groups
-
-    private async Task SubSelectedChangedAsync()
-    {
-        _config.SubIndexId = SelectedSub?.Id;
-
-        await RefreshServers();
-
-        await ProfilesFocusInteraction.HandleSafe(RxVoid.Default);
-    }
-
-    private async Task ServerFilterChanged()
-    {
-        _serverFilter = ServerFilter;
-        if (_serverFilter.IsNullOrEmpty())
-        {
-            await RefreshServers();
-        }
-    }
-
-    public async Task RefreshServers()
-    {
-        RefreshServersRequested.Publish();
-
-        // await Task.Delay(200);
-
-        await Task.CompletedTask;
-    }
-
-    public async Task RefreshServersBiz()
-    {
-        var lstModel = await GetProfileItemsEx(_config.SubIndexId, _serverFilter);
-
-        ProfileItems.ReplaceRange(lstModel ?? []);
-        if (lstModel?.Count > 0)
-        {
-            ProfileItemModel? selected = null;
-            if (!_pendingSelectIndexId.IsNullOrEmpty())
+            ViewModel.AdjustMainLvColWidthInteraction.RegisterHandler(interaction =>
             {
-                selected = lstModel.FirstOrDefault(t => t.IndexId == _pendingSelectIndexId);
-                _pendingSelectIndexId = null;
-            }
-            selected ??= lstModel.FirstOrDefault(t => t.IndexId == _config.IndexId);
-            SelectedProfile = selected ?? lstModel.First();
-        }
+                //AutofitColumnWidth();
+                interaction.SetOutput(RxVoid.Default);
+            }).DisposeWith(disposables);
 
-        await DispatcherRefreshServersBizInteraction.HandleSafe(RxVoid.Default);
+            AppEvents.AppExitRequested
+              .AsObservable()
+              .ObserveOn(RxSchedulers.MainThreadScheduler)
+              .Subscribe(_ => StorageUI())
+              .DisposeWith(disposables);
+        });
+
+        RestoreUI();
     }
 
-    public async Task RefreshSubscriptions()
+    private async void LstProfiles_Sorting(object? sender, DataGridColumnEventArgs e)
     {
-        var subItems = await ConfigDbQuery.SubItems();
-        subItems.Insert(0, new SubItem { Remarks = ResUI.AllGroupServers });
+        e.Handled = true;
 
-        SubItems.ReplaceRange(subItems);
+        if (ViewModel != null && e.Column?.Tag?.ToString() != null)
+        {
+            await ViewModel.SortServer(e.Column.Tag.ToString());
+        }
 
-        SelectedSub = (_config.SubIndexId.IsNotEmpty()
-                        ? subItems.FirstOrDefault(t => t.Id == _config.SubIndexId)
-                        : null) ?? subItems.FirstOrDefault();
+        e.Handled = false;
     }
 
-    public async Task AdjustMainLvColWidth()
+    #region Event
+
+    public async Task ShareServer(string url)
     {
-        await AdjustMainLvColWidthInteraction.HandleSafe(RxVoid.Default);
-    }
-
-    private async Task<List<ProfileItemModel>?> GetProfileItemsEx(string subid, string filter)
-    {
-        var lstModel = await ConfigDbQuery.ProfileModels(_config.SubIndexId, filter);
-
-        await ConfigTextHandler.SetDefaultServer(lstModel);
-
-        var lstServerStat = (_config.GuiItem.EnableStatistics ? StatisticsManager.Instance.ServerStat : null) ?? [];
-        var lstProfileExs = await ProfileExManager.Instance.GetProfileExs();
-        lstModel = (from t in lstModel
-                    join t2 in lstServerStat on t.IndexId equals t2.IndexId into t2b
-                    from t22 in t2b.DefaultIfEmpty()
-                    join t3 in lstProfileExs on t.IndexId equals t3.IndexId into t3b
-                    from t33 in t3b.DefaultIfEmpty()
-                    select new ProfileItemModel
-                    {
-                        IndexId = t.IndexId,
-                        ConfigType = t.ConfigType,
-                        Remarks = t.Remarks,
-                        Address = t.Address,
-                        Port = t.Port,
-                        //Security = t.Security,
-                        Network = t.Network,
-                        StreamSecurity = t.StreamSecurity,
-                        Subid = t.Subid,
-                        SubRemarks = t.SubRemarks,
-                        IsActive = t.IndexId == _config.IndexId,
-                        Sort = t33?.Sort ?? 0,
-                        Delay = t33?.Delay ?? 0,
-                        Speed = t33?.Speed ?? 0,
-                        DelayVal = t33?.Delay != 0 ? $"{t33?.Delay}" : string.Empty,
-                        SpeedVal = ResolveSpeedVal(t.IndexId, t33?.Speed ?? 0, t33?.Message),
-                        IpInfo = t33?.IpInfo ?? string.Empty,
-                        TodayDown = t22 == null ? "" : Utils.HumanFy(t22.TodayDown),
-                        TodayUp = t22 == null ? "" : Utils.HumanFy(t22.TodayUp),
-                        TotalDown = t22 == null ? "" : Utils.HumanFy(t22.TotalDown),
-                        TotalUp = t22 == null ? "" : Utils.HumanFy(t22.TotalUp)
-                    }).OrderBy(t => t.Sort).ToList();
-
-        return lstModel;
-    }
-
-    #endregion Servers && Groups
-
-    #region Add Servers
-
-    private async Task<List<ProfileItem>?> GetProfileItems(bool latest)
-    {
-        var lstSelected = new List<ProfileItem>();
-        if (SelectedProfiles == null || SelectedProfiles.Count <= 0)
-        {
-            return null;
-        }
-
-        var orderProfiles = SelectedProfiles?.OrderBy(t => t.Sort).ToList();
-        if (latest)
-        {
-            lstSelected.AddRange(await ConfigDbQuery.GetProfileItemsOrderedByIndexIds(orderProfiles.Select(sp => sp?.IndexId)));
-        }
-        else
-        {
-            lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(orderProfiles));
-        }
-
-        return lstSelected;
-    }
-
-    public async Task EditServerAsync()
-    {
-        if (string.IsNullOrEmpty(SelectedProfile?.IndexId))
-        {
-            return;
-        }
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
-        if (item is null)
-        {
-            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
-            return;
-        }
-        var eConfigType = item.ConfigType;
-
-        bool? ret = false;
-        if (eConfigType is EConfigType.Custom or EConfigType.Outbound)
-        {
-            var addServer2ViewModel = new AddServer2ViewModel(item);
-            ret = await AppManager.Instance.WindowDialog.ShowDialogAsync(addServer2ViewModel);
-        }
-        else if (eConfigType.IsGroupType())
-        {
-            var addGroupServerViewModel = new AddGroupServerViewModel(item);
-            ret = await AppManager.Instance.WindowDialog.ShowDialogAsync(addGroupServerViewModel);
-        }
-        else
-        {
-            var addServerViewModel = new AddServerViewModel(item);
-            ret = await AppManager.Instance.WindowDialog.ShowDialogAsync(addServerViewModel);
-        }
-        if (ret == true)
-        {
-            await RefreshServers();
-            if (item.IndexId == _config.IndexId)
-            {
-                Reload();
-            }
-        }
-    }
-
-    public async Task RemoveServerAsync()
-    {
-        var lstSelected = await GetProfileItems(true);
-        if (lstSelected == null)
-        {
-            return;
-        }
-        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
-        {
-            return;
-        }
-        var exists = lstSelected.Exists(t => t.IndexId == _config.IndexId);
-
-        await ConfigDbHandler.RemoveServers(lstSelected);
-        NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
-        if (lstSelected.Count == ProfileItems.Count)
-        {
-            ProfileItems.Clear();
-        }
-        await RefreshServers();
-        if (exists)
-        {
-            Reload();
-        }
-    }
-
-    private async Task RemoveDuplicateServer()
-    {
-        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
-        {
-            return;
-        }
-
-        var tuple = await ConfigDbHandler.DedupServerList(_config.SubIndexId);
-        if (tuple.Item1 > 0 || tuple.Item2 > 0)
-        {
-            await RefreshServers();
-            Reload();
-        }
-        NoticeManager.Instance.Enqueue(string.Format(ResUI.RemoveDuplicateServerResult, tuple.Item1, tuple.Item2));
-    }
-
-    private async Task CopyServer()
-    {
-        var lstSelected = await GetProfileItems(false);
-        if (lstSelected == null)
-        {
-            return;
-        }
-        if (await ConfigDbHandler.CopyServer(lstSelected) == 0)
-        {
-            await RefreshServers();
-            NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
-        }
-    }
-
-    public async Task SetDefaultServer()
-    {
-        if (string.IsNullOrEmpty(SelectedProfile?.IndexId))
-        {
-            return;
-        }
-        await SetDefaultServer(SelectedProfile.IndexId);
-    }
-
-    public async Task SetDefaultServer(string? indexId)
-    {
-        if (indexId.IsNullOrEmpty())
-        {
-            return;
-        }
-        if (indexId == _config.IndexId)
-        {
-            return;
-        }
-        var item = await ConfigDbQuery.GetProfileItem(indexId);
-        if (item is null)
-        {
-            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
-            return;
-        }
-
-        if (await ConfigTextHandler.SetDefaultServerIndex(indexId) == 0)
-        {
-            await RefreshServers();
-            Reload();
-        }
-    }
-
-    public async Task ShareServerAsync()
-    {
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
-        if (item is null)
-        {
-            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
-            return;
-        }
-        var url = FmtHandler.GetShareUri(item);
         if (url.IsNullOrEmpty())
         {
             return;
         }
 
-        await ShareServerInteraction.HandleSafe(url);
+        var dialog = new QrcodeView(url);
+        await DialogHost.Show(dialog);
     }
 
-    private async Task GenGroupAllServer()
+    public void RefreshServersBiz()
     {
-        var ret = await ConfigDbHandler.AddGroupAllServer(SelectedSub);
-        if (ret.Success != true)
+        if (lstProfiles.SelectedIndex >= 0)
         {
-            NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
-            return;
+            lstProfiles.ScrollIntoView(lstProfiles.SelectedItem, null);
         }
-        _pendingSelectIndexId = ret.Data?.ToString();
-        await RefreshServers();
     }
 
-    private async Task GenGroupRegionServer()
+    private void lstProfiles_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        var ret = await ConfigDbHandler.AddGroupRegionServer(SelectedSub);
-        if (ret.Success != true)
+        if (ViewModel != null)
         {
-            NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
-            return;
+            ViewModel.SelectedProfiles = lstProfiles.SelectedItems.Cast<ProfileItemModel>().ToList();
         }
-        var indexIdList = ret.Data as List<string>;
-        _pendingSelectIndexId = indexIdList?.FirstOrDefault();
-        await RefreshServers();
     }
 
-    public async Task SortServer(string colName)
+    private void LstProfiles_DoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (colName.IsNullOrEmpty())
+        var source = e.Source as Border;
+        if (source?.Name == "HeaderBackground")
         {
             return;
         }
 
-        _dicHeaderSort.TryAdd(colName, true);
-        _dicHeaderSort.TryGetValue(colName, out var asc);
-        if (await ConfigDbHandler.SortServers(_config.SubIndexId, colName, asc) != 0)
+        if (_config.UiItem.DoubleClick2Activate)
         {
-            return;
-        }
-        _dicHeaderSort[colName] = !asc;
-        await RefreshServers();
-    }
-
-    public async Task RemoveInvalidServerResult()
-    {
-        foreach (var kvp in _realSpeedTextCache.Where(x => IsFailureSpeedText(x.Value)).ToList())
-        {
-            _realSpeedTextCache.TryRemove(kvp.Key, out _);
-        }
-        var count = await ConfigDbHandler.RemoveInvalidServerResult(_config.SubIndexId);
-        await RefreshServers();
-        NoticeManager.Instance.Enqueue(string.Format(ResUI.RemoveInvalidServerResultTip, count));
-    }
-
-    //move server
-    private async Task MoveToGroup()
-    {
-        var lstSelected = await GetProfileItems(true);
-        if (lstSelected == null)
-        {
-            return;
-        }
-
-        await ConfigDbHandler.MoveToGroup(lstSelected, SelectedMoveToGroup.Id);
-        NoticeManager.Instance.Enqueue(ResUI.OperationSuccess);
-
-        await RefreshServers();
-        SelectedMoveToGroup = null;
-        SelectedMoveToGroup = new();
-    }
-
-    public async Task MoveServer(EMove eMove)
-    {
-        var lstProfile = ProfileItems?.Select(t => t.IndexId).ToList() ?? [];
-        var index = lstProfile.IndexOf(SelectedProfile.IndexId);
-        if (index < 0)
-        {
-            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
-            return;
-        }
-
-        if (await ConfigDbHandler.MoveServer(lstProfile, index, eMove) == 0)
-        {
-            await RefreshServers();
-        }
-    }
-
-    public async Task MoveServerTo(int startIndex, ProfileItemModel targetItem)
-    {
-        var targetIndex = ProfileItems.IndexOf(targetItem);
-        if (startIndex >= 0 && targetIndex >= 0 && startIndex != targetIndex)
-        {
-            var lstProfile = ProfileItems?.Select(t => t.IndexId).ToList() ?? [];
-            if (await ConfigDbHandler.MoveServer(lstProfile, startIndex, EMove.Position, targetIndex) == 0)
-            {
-                await RefreshServers();
-            }
-        }
-    }
-
-    public async Task MoveServersTo(
-        IReadOnlyList<int> sourceIndices,
-        int insertIndex)
-    {
-        if (sourceIndices.Count == 0 ||
-            insertIndex < 0 ||
-            insertIndex > ProfileItems.Count)
-        {
-            return;
-        }
-
-        var orderedProfileIds = ProfileItems
-            .Select(item => item.IndexId)
-            .ToList();
-
-        var result = await ConfigDbHandler.MoveServersTo(
-            orderedProfileIds,
-            sourceIndices,
-            insertIndex);
-
-        if (result == 0)
-        {
-            await RefreshServers();
-        }
-    }
-
-    public async Task ServerSpeedtest(ESpeedActionType actionType)
-    {
-        List<ProfileItem>? lstSelected;
-        if (actionType is ESpeedActionType.Mixedtest or ESpeedActionType.FastRealping)
-        {
-            if (actionType == ESpeedActionType.FastRealping)
-            {
-                actionType = ESpeedActionType.Realping;
-            }
-
-            lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort).ToList()));
+            ViewModel?.SetDefaultServer();
         }
         else
         {
-            lstSelected = await GetProfileItems(false);
+            ViewModel?.EditServerAsync();
         }
+    }
 
-        if (lstSelected is null || lstSelected.Count <= 0)
+    //private void LstProfiles_ColumnHeader_Click(object? sender, RoutedEventArgs e)
+    //{
+    //    var colHeader = sender as DataGridColumnHeader;
+    //    if (colHeader == null || colHeader.TabIndex < 0 || colHeader.Column == null)
+    //    {
+    //        return;
+    //    }
+
+    //    var colName = ((MyDGTextColumn)colHeader.Column).ExName;
+    //    ViewModel?.SortServer(colName);
+    //}
+
+    private void menuSelectAll_Click(object? sender, RoutedEventArgs e)
+    {
+        lstProfiles.SelectAll();
+    }
+
+    private void LstProfiles_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
         {
-            return;
+            switch (e.Key)
+            {
+                case Key.A:
+                    menuSelectAll_Click(null, null);
+                    break;
+
+                case Key.C:
+                    ViewModel?.Export2ShareUrlAsync(false);
+                    break;
+
+                case Key.D:
+                    ViewModel?.EditServerAsync();
+                    break;
+
+                case Key.F:
+                    ViewModel?.ShareServerAsync();
+                    break;
+
+                case Key.O:
+                    ViewModel?.ServerSpeedtest(ESpeedActionType.Tcping);
+                    break;
+
+                case Key.R:
+                    ViewModel?.ServerSpeedtest(ESpeedActionType.Realping);
+                    break;
+
+                case Key.T:
+                    ViewModel?.ServerSpeedtest(ESpeedActionType.Speedtest);
+                    break;
+
+                case Key.E:
+                    ViewModel?.ServerSpeedtest(ESpeedActionType.Mixedtest);
+                    break;
+            }
         }
-
-        _speedtestService ??= new SpeedtestService(_config, async (SpeedTestResult result) =>
+        else
         {
-            RxSchedulers.MainThreadScheduler.Schedule(() =>
+            switch (e.Key)
             {
-                _ = SetSpeedTestResult(result);
-            });
-            await Task.CompletedTask;
-        });
-        _speedtestService?.RunLoop(actionType, lstSelected);
+                case Key.Enter:
+                    //case Key.Return:
+                    ViewModel?.SetDefaultServer();
+                    break;
+
+                case Key.Delete:
+                case Key.Back:
+                    ViewModel?.RemoveServerAsync();
+                    break;
+
+                case Key.T:
+                    ViewModel?.MoveServer(EMove.Top);
+                    break;
+
+                case Key.U:
+                    ViewModel?.MoveServer(EMove.Up);
+                    break;
+
+                case Key.D:
+                    ViewModel?.MoveServer(EMove.Down);
+                    break;
+
+                case Key.B:
+                    ViewModel?.MoveServer(EMove.Bottom);
+                    break;
+
+                case Key.Escape:
+                    ViewModel?.ServerSpeedtestStop();
+                    break;
+            }
+        }
     }
 
-    public void ServerSpeedtestStop()
+    private void BtnAutofitColumnWidth_Click(object? sender, RoutedEventArgs e)
     {
-        _speedtestService?.ExitLoop();
+        AutofitColumnWidth();
     }
 
-    private SpeedtestService GetOrCreateSpeedtestService()
+    private void AutofitColumnWidth()
     {
-        _speedtestService ??= new SpeedtestService(_config, async (SpeedTestResult result) =>
-        {
-            RxSchedulers.MainThreadScheduler.Schedule(() =>
-            {
-                _ = SetSpeedTestResult(result);
-            });
-            await Task.CompletedTask;
-        });
-        return _speedtestService;
-    }
-
-    public async Task RunRealSpeedTestSingleAsync(ProfileItemModel? item)
-    {
-        if (item == null || item.IndexId.IsNullOrEmpty()) return;
-        var profile = await ConfigDbQuery.GetProfileItem(item.IndexId);
-        if (profile == null) return;
-
-        var indexId = item.IndexId;
-        var startTime = DateTime.UtcNow;
-        Interlocked.Increment(ref _activeRealSpeedSessions);
-        _activeRealSpeedTests[indexId] = ("Testing...", startTime);
-        item.SpeedVal = "Testing...";
-
         try
         {
-            var testTask = GetOrCreateSpeedtestService().RunRealSpeedTestAsync([profile], 1);
-            var completed = await Task.WhenAny(testTask, Task.Delay(TimeSpan.FromSeconds(25)));
-            if (completed == testTask)
+            //First scroll horizontally to the initial position to avoid the control crash bug
+            if (lstProfiles.SelectedIndex >= 0)
             {
-                await testTask;
+                lstProfiles.ScrollIntoView(lstProfiles.SelectedItem, lstProfiles.Columns[0]);
             }
-        }
-        catch
-        {
-        }
-        finally
-        {
-            Interlocked.Decrement(ref _activeRealSpeedSessions);
-            if (_activeRealSpeedTests.TryGetValue(indexId, out var current) && current.UpdatedAt == startTime)
+            else
             {
-                MarkRealSpeedFailed(indexId);
-            }
-            else if (_activeRealSpeedTests.ContainsKey(indexId))
-            {
-                MarkRealSpeedFailed(indexId);
-            }
-        }
-    }
-
-    public async Task RunRealSpeedTestAllAsync()
-    {
-        if (_isRealSpeedTestAllRunning)
-        {
-            NoticeManager.Instance.Enqueue("Real Speedtest is already running.");
-            return;
-        }
-
-        var lstSelected = JsonUtils.Deserialize<List<ProfileItem>>(JsonUtils.Serialize(ProfileItems?.OrderBy(t => t.Sort).ToList()));
-        if (lstSelected is null || lstSelected.Count <= 0) return;
-
-        _isRealSpeedTestAllRunning = true;
-        Interlocked.Increment(ref _activeRealSpeedSessions);
-
-        try
-        {
-            var testTask = GetOrCreateSpeedtestService().RunRealSpeedTestAsync(lstSelected, 2);
-            await Task.WhenAny(testTask, Task.Delay(TimeSpan.FromSeconds(120)));
-        }
-        catch
-        {
-        }
-        finally
-        {
-            _isRealSpeedTestAllRunning = false;
-            Interlocked.Decrement(ref _activeRealSpeedSessions);
-
-            // Clean up any items stuck in "Testing..." state after completion or timeout
-            if (Volatile.Read(ref _activeRealSpeedSessions) <= 0)
-            {
-                foreach (var stuckId in _activeRealSpeedTests.Keys.ToList())
+                var model = lstProfiles.ItemsSource.Cast<ProfileItemModel>();
+                if (model.Any())
                 {
-                    MarkRealSpeedFailed(stuckId);
+                    lstProfiles.ScrollIntoView(model.First(), lstProfiles.Columns[0]);
+                }
+                else
+                {
+                    return;
                 }
             }
-        }
-    }
 
-    private async Task Export2ClientConfigAsync(bool blClipboard)
-    {
-        var item = await ConfigDbQuery.GetProfileItem(SelectedProfile.IndexId);
-        if (item is null)
-        {
-            NoticeManager.Instance.Enqueue(ResUI.PleaseSelectServer);
-            return;
-        }
-
-        var (context, validatorResult) = await CoreConfigContextBuilder.Build(_config, item);
-        if (NoticeManager.Instance.NotifyValidatorResult(validatorResult) && !validatorResult.Success)
-        {
-            return;
-        }
-
-        if (blClipboard)
-        {
-            var result = await CoreConfigHandler.GenerateClientConfig(context, null);
-            if (result.Success != true)
+            foreach (var it in lstProfiles.Columns)
             {
-                NoticeManager.Instance.Enqueue(result.Msg);
-            }
-            else
-            {
-                await SetClipboardDataInteraction.HandleSafe((string)result.Data);
-                NoticeManager.Instance.SendMessage(ResUI.OperationSuccess);
+                it.Width = new DataGridLength(1, DataGridLengthUnitType.Auto);
             }
         }
-        else
+        catch (Exception ex)
         {
-            await SaveFileDialogInteraction.HandleSafe(item);
+            Logging.SaveLog(_tag, ex);
         }
     }
 
-    public async Task Export2ClientConfigResult(string fileName, ProfileItem item)
+    private void TxtServerFilter_KeyDown(object? sender, KeyEventArgs e)
     {
-        if (fileName.IsNullOrEmpty())
+        if (e.Key is Key.Enter or Key.Return)
         {
-            return;
-        }
-        var (context, validatorResult) = await CoreConfigContextBuilder.Build(_config, item);
-        if (NoticeManager.Instance.NotifyValidatorResult(validatorResult) && !validatorResult.Success)
-        {
-            return;
-        }
-        var result = await CoreConfigHandler.GenerateClientConfig(context, fileName);
-        if (result.Success != true)
-        {
-            NoticeManager.Instance.Enqueue(result.Msg);
-        }
-        else
-        {
-            NoticeManager.Instance.SendMessageAndEnqueue(string.Format(ResUI.SaveClientConfigurationIn, fileName));
+            ViewModel?.RefreshServers();
         }
     }
 
-    public async Task Export2ShareUrlAsync(bool blEncode)
-    {
-        var lstSelected = await GetProfileItems(true);
-        if (lstSelected == null)
-        {
-            return;
-        }
+    #endregion Event
 
-        StringBuilder sb = new();
-        foreach (var it in lstSelected)
+    #region UI
+
+    private void RestoreUI()
+    {
+        try
         {
-            var url = FmtHandler.GetShareUri(it);
-            if (url.IsNullOrEmpty())
+            var lvColumnItem = _config.UiItem.MainColumnItem.OrderBy(t => t.Index).ToList();
+            var displayIndex = 0;
+            foreach (var item in lvColumnItem)
             {
-                continue;
+                foreach (var item2 in lstProfiles.Columns)
+                {
+                    if (item2.Tag == null)
+                    {
+                        continue;
+                    }
+                    if (item2.Tag.Equals(item.Name))
+                    {
+                        if (item.Width < 0)
+                        {
+                            item2.IsVisible = false;
+                        }
+                        else
+                        {
+                            item2.Width = new DataGridLength(item.Width, DataGridLengthUnitType.Pixel);
+                            item2.DisplayIndex = displayIndex++;
+                        }
+                        if (item.Name.StartsWith("to", StringComparison.CurrentCultureIgnoreCase))
+                        {
+                            item2.IsVisible = _config.GuiItem.EnableStatistics;
+                        }
+                        if (item.Name.Equals("IpInfo", StringComparison.CurrentCultureIgnoreCase))
+                        {
+                            item2.IsVisible = _config.SpeedTestItem.IPAPIUrl.IsNotEmpty() && !_config.UiItem.HideColumnIpInfo;
+                        }
+                    }
+                }
             }
-            sb.Append(url);
-            sb.AppendLine();
+            lstProfiles.FrozenColumnCount = _config.UiItem.FrozenColumnCount ?? 0;
         }
-        if (sb.Length > 0)
+        catch (Exception ex)
         {
-            if (blEncode)
-            {
-                await SetClipboardDataInteraction.HandleSafe(Utils.Base64Encode(sb.ToString()));
-            }
-            else
-            {
-                await SetClipboardDataInteraction.HandleSafe(sb.ToString());
-            }
-            NoticeManager.Instance.SendMessage(ResUI.BatchExportURLSuccessfully);
+            Logging.SaveLog(_tag, ex);
         }
     }
 
-    public async Task Export2InnerUrlAsync()
+    private async void CopyIpInfo_Click(object? sender, RoutedEventArgs e)
     {
-        var lstSelected = await GetProfileItems(true);
-        if (lstSelected == null)
+        try
         {
-            return;
-        }
-
-        var result = string.Empty;
-
-        await Task.Run(() =>
-        {
-            result = InnerFmt.ToUri(lstSelected);
-        });
-
-        if (!result.IsNullOrEmpty())
-        {
-            await SetClipboardDataInteraction.HandleSafe(result);
-            NoticeManager.Instance.SendMessage(ResUI.BatchExportURLSuccessfully);
-        }
-        else
-        {
-            NoticeManager.Instance.Enqueue(ResUI.OperationFailed);
-        }
-    }
-
-    #endregion Add Servers
-
-    #region Subscription
-
-    private async Task EditSubAsync(bool blNew)
-    {
-        SubItem item;
-        if (blNew)
-        {
-            item = new();
-        }
-        else
-        {
-            item = await ConfigDbQuery.GetSubItem(_config.SubIndexId);
-            if (item is null)
+            if (sender is MenuItem { CommandParameter: string text } && !text.IsNullOrEmpty())
             {
-                return;
+                await AvaUtils.SetClipboardData(this, text);
             }
         }
-        var subEditViewModel = new SubEditViewModel(item);
-        if (await AppManager.Instance.WindowDialog.ShowDialogAsync(subEditViewModel) == true)
+        catch
         {
-            await RefreshSubscriptions();
-            await SubSelectedChangedAsync();
+            // Ignore
         }
     }
 
-    private async Task DeleteSubAsync()
+    private void StorageUI()
     {
-        var item = await ConfigDbQuery.GetSubItem(_config.SubIndexId);
-        if (item is null)
+        try
         {
-            return;
+            _config.UiItem.FrozenColumnCount = lstProfiles.FrozenColumnCount;
+            List<ColumnItem> lvColumnItem = [];
+            foreach (var item2 in lstProfiles.Columns)
+            {
+                if (item2.Tag == null)
+                {
+                    continue;
+                }
+                lvColumnItem.Add(new()
+                {
+                    Name = (string)item2.Tag,
+                    Width = (int)(item2.IsVisible == true ? item2.ActualWidth : -1),
+                    Index = item2.DisplayIndex
+                });
+            }
+            _config.UiItem.MainColumnItem = lvColumnItem;
         }
-
-        if (await ShowYesNoInteraction.HandleSafe(ResUI.RemoveServer) == false)
+        catch (Exception ex)
         {
-            return;
+            Logging.SaveLog(_tag, ex);
         }
-        await ConfigDbHandler.DeleteSubItem(item.Id);
-
-        await RefreshSubscriptions();
-        await SubSelectedChangedAsync();
     }
 
-    #endregion Subscription
+    private void SetupColumnHeaderContextMenu()
+    {
+        lstProfiles.AddHandler(PointerPressedEvent, (sender, e) =>
+        {
+            if (e.GetCurrentPoint(lstProfiles).Properties.IsRightButtonPressed)
+            {
+                var header = (e.Source as Visual)?.FindAncestorOfType<DataGridColumnHeader>();
+                if (header?.OwningColumn != null)
+                {
+                    e.Handled = true;
+                    ShowColumnHeaderContextMenu(header, header.OwningColumn);
+                }
+            }
+        }, RoutingStrategies.Tunnel);
+    }
+
+    private void ShowColumnHeaderContextMenu(DataGridColumnHeader header, DataGridColumn column)
+    {
+        var menu = new ContextMenu();
+        var colTitle = column.Header?.ToString() ?? string.Empty;
+
+        var visibleColumns = lstProfiles.Columns
+            .Where(c => c.IsVisible)
+            .OrderBy(c => c.DisplayIndex < 0 ? int.MaxValue : c.DisplayIndex)
+
+            .ToList();
+        var targetIndex = visibleColumns.IndexOf(column);
+        var targetCount = targetIndex >= 0 ? targetIndex + 1 : 0;
+
+        var autofitColumnWidthColumn = new MenuItem
+        {
+            Header = ResUI.menuProfileAutofitColumnWidth,
+        };
+        autofitColumnWidthColumn.Click += (s, ev) =>
+        {
+            AutofitColumnWidth();
+        };
+
+        var hideColumn = new MenuItem
+        {
+            Header = ResUI.menuHideThisColumn,
+            IsEnabled = column.IsVisible,
+        };
+        hideColumn.Click += (s, ev) =>
+        {
+            column.IsVisible = false;
+        };
+
+        var showColumns = new MenuItem
+        {
+            Header = ResUI.menuShowColumns,
+        };
+        var dgColumnLst = lstProfiles.Columns.OrderBy(c => c.DisplayIndex < 0 ? int.MaxValue : c.DisplayIndex).ToList();
+        foreach (var col in dgColumnLst)
+        {
+            var columnItem = new MenuItem
+            {
+                Header = col.Header,
+                IsChecked = col.IsVisible,
+                IsEnabled = col.CanUserHide,
+                Padding = new Thickness(6, 2),
+                StaysOpenOnClick = true,
+                ToggleType = MenuItemToggleType.CheckBox,
+            };
+            columnItem.Click += (_, _) => col.IsVisible = columnItem.IsChecked;
+            showColumns.Items.Add(columnItem);
+        }
+
+        var freezeToHereStr = ResUI.menuFreezeToThisColumn;
+        if (!string.IsNullOrEmpty(colTitle))
+        {
+            freezeToHereStr += $" ({colTitle})";
+        }
+        var freezeToHere = new MenuItem
+        {
+            Header = freezeToHereStr,
+            IsEnabled = targetCount > 0,
+        };
+        freezeToHere.Click += (s, ev) =>
+        {
+            lstProfiles.FrozenColumnCount = targetCount;
+        };
+
+        var unfreezeAll = new MenuItem
+        {
+            Header = ResUI.menuUnfreezeAllColumns,
+            IsEnabled = lstProfiles.FrozenColumnCount > 0,
+        };
+        unfreezeAll.Click += (s, ev) =>
+        {
+            lstProfiles.FrozenColumnCount = 0;
+        };
+
+        var statusItemStr = string.Format(ResUI.menuCurrentlyFrozenColumns, lstProfiles.FrozenColumnCount);
+        var statusItem = new MenuItem
+        {
+            Header = statusItemStr,
+            IsEnabled = false,
+        };
+
+        menu.Items.Add(autofitColumnWidthColumn);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(hideColumn);
+        menu.Items.Add(showColumns);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(freezeToHere);
+        menu.Items.Add(unfreezeAll);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(statusItem);
+
+        header.ContextMenu = menu;
+        menu.Open(header);
+    }
+
+    #endregion UI
+
+    private sealed class ProfileRowDropHandler(ProfilesViewModel viewModel) : IDataGridRowDropHandler
+    {
+        private readonly DataGridRowReorderHandler _reorderHandler = new();
+
+        public bool Validate(DataGridRowDropEventArgs args)
+        {
+            ArgumentNullException.ThrowIfNull(args);
+            return _reorderHandler.Validate(args);
+        }
+
+        public bool Execute(DataGridRowDropEventArgs args)
+        {
+            ArgumentNullException.ThrowIfNull(args);
+
+            if (!_reorderHandler.Execute(args))
+            {
+                return false;
+            }
+
+            if (viewModel?.ProfileItems != null)
+            {
+                for (var index = 0; index < viewModel.ProfileItems.Count; index++)
+                {
+                    var item = viewModel.ProfileItems[index];
+                    var sort = (index + 1) * 10;
+                    item.Sort = sort;
+                    ProfileExManager.Instance.SetSort(item.IndexId, sort);
+                }
+            }
+
+            return true;
+        }
+    }
 }
