@@ -61,6 +61,8 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     public BulkObservableCollection<ProfileGroupModel> GroupedProfileItems { get; } = [];
 
+    public BulkObservableCollection<ProfileItemModel> NoticeItems { get; } = [];
+
     public BulkObservableCollection<SubItem> SubItems { get; } = [];
 
     [Reactive]
@@ -82,6 +84,9 @@ public partial class ProfilesViewModel : MyReactiveObject
 
     [Reactive]
     public partial bool IsEmptyProfiles { get; set; }
+
+    [Reactive]
+    public partial bool HasNotices { get; set; }
 
     #endregion ObservableCollection
 
@@ -419,9 +424,20 @@ public partial class ProfilesViewModel : MyReactiveObject
         return parts.Length > 1 ? parts[0] : trimmed;
     }
 
+    private static bool IsNoticeProfile(ProfileItemModel? item)
+    {
+        return item != null && string.Equals(item.Address?.Trim(), "1111", StringComparison.OrdinalIgnoreCase);
+    }
+
     private void RebuildGroupedProfiles(IEnumerable<ProfileItemModel> items)
     {
-        var groups = items
+        var itemList = items.ToList();
+        var notices = itemList.Where(IsNoticeProfile).ToList();
+        NoticeItems.ReplaceRange(notices);
+        HasNotices = notices.Count > 0;
+
+        var groups = itemList
+            .Where(item => !IsNoticeProfile(item))
             .GroupBy(item => ExtractGroupName(item.Remarks), StringComparer.OrdinalIgnoreCase)
             .Select(g =>
             {
@@ -814,6 +830,8 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             ProfileItems.Clear();
             GroupedProfileItems.Clear();
+            NoticeItems.Clear();
+            HasNotices = false;
             IsEmptyProfiles = true;
         }
         await RefreshServers();
