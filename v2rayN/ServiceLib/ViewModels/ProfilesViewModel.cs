@@ -510,7 +510,8 @@ public partial class ProfilesViewModel : MyReactiveObject
     private static bool IsTestingSpeedText(string? text)
     {
         return !string.IsNullOrWhiteSpace(text)
-            && text.Contains("Testing", StringComparison.OrdinalIgnoreCase);
+            && (text.Contains("Testing", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("Starting", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool IsRealSpeedInProgressText(string? text)
@@ -1287,21 +1288,24 @@ public partial class ProfilesViewModel : MyReactiveObject
 
             if (result.IndexId.IsNullOrEmpty())
             {
-                winnerTcs.TrySetResult(null);
+                await Task.CompletedTask;
+                return;
             }
-            else if (result.Speed.IsNotEmpty())
+
+            if (result.Speed.IsNotEmpty())
             {
                 var speedText = result.Speed ?? string.Empty;
-                if (!IsTestingSpeedText(speedText))
+                if (IsGoodRealSpeedResult(speedText) && profileById.TryGetValue(result.IndexId, out var matched))
                 {
                     finishedIds[result.IndexId] = 0;
                     pendingIds.TryRemove(result.IndexId, out _);
-
-                    if (IsGoodRealSpeedResult(speedText) && profileById.TryGetValue(result.IndexId, out var matched))
-                    {
-                        winnerTcs.TrySetResult(matched);
-                    }
-                    else if (pendingIds.IsEmpty)
+                    winnerTcs.TrySetResult(matched);
+                }
+                else if (IsFailureSpeedText(speedText))
+                {
+                    finishedIds[result.IndexId] = 0;
+                    pendingIds.TryRemove(result.IndexId, out _);
+                    if (pendingIds.IsEmpty)
                     {
                         winnerTcs.TrySetResult(null);
                     }
@@ -1324,8 +1328,12 @@ public partial class ProfilesViewModel : MyReactiveObject
         try
         {
             var concurrency = Math.Min(profiles.Count, 4);
-            _ = groupSpeedtestService.RunRealSpeedTestAsync(profiles, concurrency);
-            await Task.WhenAny(winnerTcs.Task, Task.Delay(TimeSpan.FromSeconds(30)));
+            var testTask = groupSpeedtestService.RunRealSpeedTestAsync(profiles, concurrency);
+            var completed = await Task.WhenAny(winnerTcs.Task, testTask, Task.Delay(TimeSpan.FromSeconds(35)));
+            if (completed == testTask && !winnerTcs.Task.IsCompleted)
+            {
+                await Task.Delay(150);
+            }
         }
         catch
         {
