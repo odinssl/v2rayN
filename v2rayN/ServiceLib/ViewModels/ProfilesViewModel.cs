@@ -1,6 +1,31 @@
 using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 
 namespace ServiceLib.ViewModels;
+
+public class ProfileGroupModel : ReactiveObject
+{
+    private bool _isExpanded;
+    private bool _isActive;
+
+    public string GroupName { get; set; } = string.Empty;
+    public ObservableCollection<ProfileItemModel> Items { get; } = [];
+    public string CountText => Items.Count == 1 ? "1 config" : $"{Items.Count} configs";
+    public string ActiveSummary { get; set; } = string.Empty;
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set => this.RaiseAndSetIfChanged(ref _isExpanded, value);
+    }
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set => this.RaiseAndSetIfChanged(ref _isActive, value);
+    }
+}
 
 public partial class ProfilesViewModel : MyReactiveObject
 {
@@ -24,6 +49,7 @@ public partial class ProfilesViewModel : MyReactiveObject
     private string? _pendingSelectIndexId;
     private readonly ConcurrentDictionary<string, string> _realSpeedTextCache = new();
     private readonly ConcurrentDictionary<string, (string Message, DateTime UpdatedAt)> _activeRealSpeedTests = new();
+    private readonly HashSet<string> _expandedGroupNames = new(StringComparer.OrdinalIgnoreCase);
     private int _activeRealSpeedSessions;
     private bool _isRealSpeedTestAllRunning;
 
@@ -32,6 +58,8 @@ public partial class ProfilesViewModel : MyReactiveObject
     #region ObservableCollection
 
     public BulkObservableCollection<ProfileItemModel> ProfileItems { get; } = [];
+
+    public BulkObservableCollection<ProfileGroupModel> GroupedProfileItems { get; } = [];
 
     public BulkObservableCollection<SubItem> SubItems { get; } = [];
 
@@ -93,6 +121,7 @@ public partial class ProfilesViewModel : MyReactiveObject
     public ReactiveCommand<RxVoid, RxVoid> ToggleMinimalUiCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> ImportFromClipboardCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> RealSpeedTestAllCmd { get; }
+    public ReactiveCommand<ProfileGroupModel, RxVoid> ToggleGroupExpandCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> RealSpeedTestSingleCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> SetDefaultServerByItemCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> PlaySystemProxyByItemCmd { get; }
@@ -243,6 +272,19 @@ public partial class ProfilesViewModel : MyReactiveObject
         {
             await RunRealSpeedTestAllAsync();
         });
+        ToggleGroupExpandCmd = ReactiveCommand.Create<ProfileGroupModel>(group =>
+        {
+            if (group == null) return;
+            group.IsExpanded = !group.IsExpanded;
+            if (group.IsExpanded)
+            {
+                _expandedGroupNames.Add(group.GroupName);
+            }
+            else
+            {
+                _expandedGroupNames.Remove(group.GroupName);
+            }
+        });
         RealSpeedTestSingleCmd = ReactiveCommand.Create<ProfileItemModel>(item =>
         {
             _ = RunRealSpeedTestSingleAsync(item);
@@ -357,6 +399,50 @@ public partial class ProfilesViewModel : MyReactiveObject
     private void Reload()
     {
         ReloadRequested.Publish();
+    }
+
+    private static string ExtractGroupName(string? remarks)
+    {
+        if (string.IsNullOrWhiteSpace(remarks))
+        {
+            return "Other";
+        }
+
+        var trimmed = remarks.Trim();
+        var match = Regex.Match(trimmed, @"^(.*?)\s+C\d+\b", RegexOptions.IgnoreCase);
+        if (match.Success && !string.IsNullOrWhiteSpace(match.Groups[1].Value))
+        {
+            return match.Groups[1].Value.Trim();
+        }
+
+        var parts = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 1 ? parts[0] : trimmed;
+    }
+
+    private void RebuildGroupedProfiles(IEnumerable<ProfileItemModel> items)
+    {
+        var groups = items
+            .GroupBy(item => ExtractGroupName(item.Remarks), StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var groupList = g.ToList();
+                var activeItem = groupList.FirstOrDefault(x => x.IsActive);
+                var model = new ProfileGroupModel
+                {
+                    GroupName = g.Key,
+                    IsActive = activeItem != null,
+                    ActiveSummary = activeItem != null ? activeItem.Remarks : string.Empty,
+                    IsExpanded = _expandedGroupNames.Contains(g.Key)
+                };
+                foreach (var item in groupList)
+                {
+                    model.Items.Add(item);
+                }
+                return model;
+            })
+            .ToList();
+
+        GroupedProfileItems.ReplaceRange(groups);
     }
 
     private static bool IsTestingSpeedText(string? text)
@@ -569,6 +655,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         var lstModel = await GetProfileItemsEx(_config.SubIndexId, _serverFilter);
 
         ProfileItems.ReplaceRange(lstModel ?? []);
+        RebuildGroupedProfiles(lstModel ?? []);
         IsEmptyProfiles = ProfileItems.Count == 0;
         if (lstModel?.Count > 0)
         {
@@ -726,6 +813,7 @@ public partial class ProfilesViewModel : MyReactiveObject
         if (lstSelected.Count == ProfileItems.Count)
         {
             ProfileItems.Clear();
+            GroupedProfileItems.Clear();
             IsEmptyProfiles = true;
         }
         await RefreshServers();
