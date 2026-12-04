@@ -143,7 +143,29 @@
                     IsVisible="{Binding !IsEmptyProfiles}"
                     HorizontalScrollBarVisibility="Disabled"
                     VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding GroupedProfileItems}">
+                    <StackPanel>
+                        <!-- Notice / Message Lines (Address == 1111) -->
+                        <ItemsControl
+                            IsVisible="{Binding HasNotices}"
+                            ItemsSource="{Binding NoticeItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border
+                                        Padding="12,8"
+                                        Background="{DynamicResource SemiColorFill0}"
+                                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                                        BorderThickness="0,0,0,1">
+                                        <TextBlock
+                                            FontSize="13"
+                                            Foreground="{DynamicResource SemiColorText0}"
+                                            TextTrimming="CharacterEllipsis"
+                                            Text="{Binding Remarks}" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <ItemsControl ItemsSource="{Binding GroupedProfileItems}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border
@@ -156,6 +178,7 @@
                                             HorizontalAlignment="Stretch"
                                             HorizontalContentAlignment="Stretch"
                                             Background="Transparent"
+                                            Foreground="{DynamicResource SemiColorText0}"
                                             BorderThickness="0"
                                             CornerRadius="0"
                                             Command="{Binding DataContext.ToggleGroupExpandCmd, ElementName=Root}"
@@ -177,6 +200,7 @@
                                                     <TextBlock
                                                         FontSize="14"
                                                         FontWeight="SemiBold"
+                                                        Foreground="{DynamicResource SemiColorText0}"
                                                         VerticalAlignment="Center"
                                                         Text="{Binding GroupName}" />
                                                     <Border
@@ -186,6 +210,7 @@
                                                         CornerRadius="10">
                                                         <TextBlock
                                                             FontSize="11"
+                                                            Foreground="{DynamicResource SemiColorText0}"
                                                             Opacity="0.8"
                                                             Text="{Binding CountText}" />
                                                     </Border>
@@ -333,7 +358,8 @@
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        </ItemsControl>
+                    </StackPanel>
                 </ScrollViewer>
 
                 <!-- Empty State -->
