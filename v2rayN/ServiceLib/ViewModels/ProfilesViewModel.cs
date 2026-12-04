@@ -8,11 +8,24 @@ public class ProfileGroupModel : ReactiveObject
 {
     private bool _isExpanded;
     private bool _isActive;
+    private string _statusText = string.Empty;
 
     public string GroupName { get; set; } = string.Empty;
     public ObservableCollection<ProfileItemModel> Items { get; } = [];
     public string CountText => Items.Count == 1 ? "1 config" : $"{Items.Count} configs";
     public string ActiveSummary { get; set; } = string.Empty;
+
+    public string StatusText
+    {
+        get => _statusText;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _statusText, value);
+            this.RaisePropertyChanged(nameof(HasStatusText));
+        }
+    }
+
+    public bool HasStatusText => !string.IsNullOrWhiteSpace(StatusText);
 
     public bool IsExpanded
     {
@@ -50,6 +63,7 @@ public partial class ProfilesViewModel : MyReactiveObject
     private readonly ConcurrentDictionary<string, string> _realSpeedTextCache = new();
     private readonly ConcurrentDictionary<string, (string Message, DateTime UpdatedAt)> _activeRealSpeedTests = new();
     private readonly HashSet<string> _expandedGroupNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _groupStatusOverrides = new(StringComparer.OrdinalIgnoreCase);
     private int _activeRealSpeedSessions;
     private bool _isRealSpeedTestAllRunning;
 
@@ -127,6 +141,9 @@ public partial class ProfilesViewModel : MyReactiveObject
     public ReactiveCommand<RxVoid, RxVoid> ImportFromClipboardCmd { get; }
     public ReactiveCommand<RxVoid, RxVoid> RealSpeedTestAllCmd { get; }
     public ReactiveCommand<ProfileGroupModel, RxVoid> ToggleGroupExpandCmd { get; }
+    public ReactiveCommand<ProfileGroupModel, RxVoid> PlaySystemProxyByGroupCmd { get; }
+    public ReactiveCommand<ProfileGroupModel, RxVoid> PlayTunModeByGroupCmd { get; }
+    public ReactiveCommand<ProfileGroupModel, RxVoid> DisconnectGroupCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> RealSpeedTestSingleCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> SetDefaultServerByItemCmd { get; }
     public ReactiveCommand<ProfileItemModel, RxVoid> PlaySystemProxyByItemCmd { get; }
@@ -290,6 +307,24 @@ public partial class ProfilesViewModel : MyReactiveObject
                 _expandedGroupNames.Remove(group.GroupName);
             }
         });
+        PlaySystemProxyByGroupCmd = ReactiveCommand.CreateFromTask<ProfileGroupModel>(async group =>
+        {
+            await QuickConnectGroupAsync(group, isTunMode: false);
+        });
+        PlayTunModeByGroupCmd = ReactiveCommand.CreateFromTask<ProfileGroupModel>(async group =>
+        {
+            await QuickConnectGroupAsync(group, isTunMode: true);
+        });
+        DisconnectGroupCmd = ReactiveCommand.Create<ProfileGroupModel>(group =>
+        {
+            StatusBarViewModel.Instance.EnableTun = false;
+            AppEvents.SysProxyChangeRequested.Publish(ESysProxyType.ForcedClear);
+            _groupStatusOverrides.Clear();
+            foreach (var g in GroupedProfileItems)
+            {
+                g.StatusText = string.Empty;
+            }
+        });
         RealSpeedTestSingleCmd = ReactiveCommand.Create<ProfileItemModel>(item =>
         {
             _ = RunRealSpeedTestSingleAsync(item);
@@ -443,11 +478,22 @@ public partial class ProfilesViewModel : MyReactiveObject
             {
                 var groupList = g.ToList();
                 var activeItem = groupList.FirstOrDefault(x => x.IsActive);
+                var statusText = string.Empty;
+                if (_groupStatusOverrides.TryGetValue(g.Key, out var overrideStatus))
+                {
+                    statusText = overrideStatus;
+                }
+                else if (activeItem != null)
+                {
+                    statusText = $"Connected to {activeItem.Remarks}";
+                }
+
                 var model = new ProfileGroupModel
                 {
                     GroupName = g.Key,
                     IsActive = activeItem != null,
                     ActiveSummary = activeItem != null ? activeItem.Remarks : string.Empty,
+                    StatusText = statusText,
                     IsExpanded = _expandedGroupNames.Contains(g.Key)
                 };
                 foreach (var item in groupList)
@@ -1171,6 +1217,160 @@ public partial class ProfilesViewModel : MyReactiveObject
                 }
             }
         }
+    }
+
+    private static bool IsGoodRealSpeedResult(string? speedText)
+    {
+        if (string.IsNullOrWhiteSpace(speedText)) return false;
+        if (IsTestingSpeedText(speedText) || IsFailureSpeedText(speedText)) return false;
+
+        var dlMatch = Regex.Match(speedText, @"DL:\s*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
+        var ulMatch = Regex.Match(speedText, @"UL:\s*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
+        if (dlMatch.Success && ulMatch.Success)
+        {
+            return double.TryParse(dlMatch.Groups[1].Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var dl) && dl > 0
+                && double.TryParse(ulMatch.Groups[1].Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var ul) && ul > 0;
+        }
+
+        var numMatch = Regex.Match(speedText, @"\d+(?:\.\d+)?");
+        return numMatch.Success
+            && double.TryParse(numMatch.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var val)
+            && val > 0;
+    }
+
+    public async Task QuickConnectGroupAsync(ProfileGroupModel? group, bool isTunMode)
+    {
+        if (group == null || group.Items.Count == 0)
+        {
+            return;
+        }
+
+        var groupName = group.GroupName;
+        var items = group.Items.ToList();
+        var profiles = new List<ProfileItem>();
+        var previousSpeedVals = new Dictionary<string, string>();
+        var startTime = DateTime.UtcNow;
+
+        foreach (var item in items)
+        {
+            if (item.IndexId.IsNullOrEmpty()) continue;
+            var profile = await ConfigDbQuery.GetProfileItem(item.IndexId);
+            if (profile != null)
+            {
+                profiles.Add(profile);
+                previousSpeedVals[item.IndexId] = item.SpeedVal;
+                _activeRealSpeedTests[item.IndexId] = ("Testing...", startTime);
+                item.SpeedVal = "Testing...";
+            }
+        }
+
+        if (profiles.Count == 0)
+        {
+            return;
+        }
+
+        _groupStatusOverrides[groupName] = "Testing...";
+        group.StatusText = "Testing...";
+
+        var pendingIds = new ConcurrentDictionary<string, byte>(
+            profiles.ToDictionary(p => p.IndexId, _ => (byte)0));
+        var finishedIds = new ConcurrentDictionary<string, byte>();
+        var profileById = profiles.ToDictionary(p => p.IndexId);
+        var winnerTcs = new TaskCompletionSource<ProfileItem?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var groupSpeedtestService = new SpeedtestService(_config, async (SpeedTestResult result) =>
+        {
+            RxSchedulers.MainThreadScheduler.Schedule(() =>
+            {
+                _ = SetSpeedTestResult(result);
+            });
+
+            if (result.IndexId.IsNullOrEmpty())
+            {
+                winnerTcs.TrySetResult(null);
+            }
+            else if (result.Speed.IsNotEmpty())
+            {
+                var speedText = result.Speed ?? string.Empty;
+                if (!IsTestingSpeedText(speedText))
+                {
+                    finishedIds[result.IndexId] = 0;
+                    pendingIds.TryRemove(result.IndexId, out _);
+
+                    if (IsGoodRealSpeedResult(speedText) && profileById.TryGetValue(result.IndexId, out var matched))
+                    {
+                        winnerTcs.TrySetResult(matched);
+                    }
+                    else if (pendingIds.IsEmpty)
+                    {
+                        winnerTcs.TrySetResult(null);
+                    }
+                }
+            }
+            else if (result.Delay.IsNotEmpty() && result.Delay.ToInt() <= 0)
+            {
+                finishedIds[result.IndexId] = 0;
+                pendingIds.TryRemove(result.IndexId, out _);
+                if (pendingIds.IsEmpty)
+                {
+                    winnerTcs.TrySetResult(null);
+                }
+            }
+
+            await Task.CompletedTask;
+        });
+
+        Interlocked.Increment(ref _activeRealSpeedSessions);
+        try
+        {
+            var concurrency = Math.Min(profiles.Count, 4);
+            _ = groupSpeedtestService.RunRealSpeedTestAsync(profiles, concurrency);
+            await Task.WhenAny(winnerTcs.Task, Task.Delay(TimeSpan.FromSeconds(30)));
+        }
+        catch
+        {
+        }
+        finally
+        {
+            groupSpeedtestService.ExitLoop();
+            Interlocked.Decrement(ref _activeRealSpeedSessions);
+
+            foreach (var item in items)
+            {
+                if (item.IndexId.IsNullOrEmpty() || finishedIds.ContainsKey(item.IndexId)) continue;
+                _activeRealSpeedTests.TryRemove(item.IndexId, out _);
+                if (previousSpeedVals.TryGetValue(item.IndexId, out var prevVal))
+                {
+                    item.SpeedVal = prevVal;
+                }
+            }
+        }
+
+        var bestProfile = winnerTcs.Task.IsCompletedSuccessfully ? winnerTcs.Task.Result : null;
+        if (bestProfile == null)
+        {
+            _groupStatusOverrides[groupName] = "No working config";
+            group.StatusText = "No working config";
+            NoticeManager.Instance.Enqueue($"No working config found in {groupName}");
+            return;
+        }
+
+        _groupStatusOverrides.Clear();
+        _groupStatusOverrides[groupName] = $"Connected to {bestProfile.Remarks}";
+
+        await SetDefaultServer(bestProfile.IndexId);
+        if (isTunMode)
+        {
+            AppEvents.SysProxyChangeRequested.Publish(ESysProxyType.ForcedClear);
+            StatusBarViewModel.Instance.EnableTun = true;
+        }
+        else
+        {
+            AppEvents.SysProxyChangeRequested.Publish(ESysProxyType.ForcedChange);
+        }
+
+        group.StatusText = $"Connected to {bestProfile.Remarks}";
+        _groupStatusOverrides.TryRemove(groupName, out _);
     }
 
     private async Task Export2ClientConfigAsync(bool blClipboard)
