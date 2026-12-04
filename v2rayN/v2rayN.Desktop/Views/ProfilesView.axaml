@@ -172,28 +172,28 @@
                                     BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
                                     BorderThickness="0,0,0,1">
                                     <StackPanel>
-                                        <!-- Group Header Button -->
-                                        <Button
-                                            Padding="12,10"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Stretch"
-                                            Background="Transparent"
-                                            Foreground="{DynamicResource SemiColorText0}"
-                                            BorderThickness="0"
-                                            CornerRadius="0"
-                                            Command="{Binding DataContext.ToggleGroupExpandCmd, ElementName=Root}"
-                                            CommandParameter="{Binding}">
-                                            <Grid ColumnDefinitions="Auto,*,Auto">
-                                                <Border
-                                                    Grid.Column="0"
-                                                    Width="4"
-                                                    Margin="0,0,10,0"
-                                                    Background="#22C55E"
-                                                    CornerRadius="2"
-                                                    IsVisible="{Binding IsActive}" />
+                                        <!-- Group Header Row -->
+                                        <Grid Margin="12,8" ColumnDefinitions="Auto,*,Auto">
+                                            <Border
+                                                Grid.Column="0"
+                                                Width="4"
+                                                Margin="0,0,10,0"
+                                                Background="#22C55E"
+                                                CornerRadius="2"
+                                                IsVisible="{Binding IsActive}" />
 
+                                            <Button
+                                                Grid.Column="1"
+                                                Padding="0,2"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Background="Transparent"
+                                                Foreground="{DynamicResource SemiColorText0}"
+                                                BorderThickness="0"
+                                                CornerRadius="0"
+                                                Command="{Binding DataContext.ToggleGroupExpandCmd, ElementName=Root}"
+                                                CommandParameter="{Binding}">
                                                 <StackPanel
-                                                    Grid.Column="1"
                                                     Orientation="Horizontal"
                                                     VerticalAlignment="Center"
                                                     Spacing="8">
@@ -219,30 +219,62 @@
                                                         Foreground="#22C55E"
                                                         FontWeight="Medium"
                                                         VerticalAlignment="Center"
-                                                        IsVisible="{Binding IsActive}"
-                                                        Text="{Binding ActiveSummary}" />
+                                                        IsVisible="{Binding HasStatusText}"
+                                                        Text="{Binding StatusText}" />
                                                 </StackPanel>
+                                            </Button>
 
-                                                <StackPanel
-                                                    Grid.Column="2"
-                                                    Orientation="Horizontal"
-                                                    VerticalAlignment="Center"
-                                                    Spacing="6">
-                                                    <PathIcon
-                                                        Width="12"
-                                                        Height="12"
-                                                        Opacity="0.65"
-                                                        IsVisible="{Binding !IsExpanded}"
-                                                        Data="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z" />
-                                                    <PathIcon
-                                                        Width="12"
-                                                        Height="12"
-                                                        Opacity="0.65"
-                                                        IsVisible="{Binding IsExpanded}"
-                                                        Data="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Button>
+                                            <StackPanel
+                                                Grid.Column="2"
+                                                Margin="8,0,0,0"
+                                                Orientation="Horizontal"
+                                                VerticalAlignment="Center"
+                                                Spacing="4">
+                                                <Button
+                                                    Padding="8,4"
+                                                    Command="{Binding DataContext.PlaySystemProxyByGroupCmd, ElementName=Root}"
+                                                    CommandParameter="{Binding}"
+                                                    Content="Play System Proxy"
+                                                    FontSize="11"
+                                                    ToolTip.Tip="Quick Test &amp; Connect via System Proxy" />
+                                                <Button
+                                                    Padding="8,4"
+                                                    Command="{Binding DataContext.PlayTunModeByGroupCmd, ElementName=Root}"
+                                                    CommandParameter="{Binding}"
+                                                    Content="Play Tun Mode"
+                                                    FontSize="11"
+                                                    ToolTip.Tip="Quick Test &amp; Connect via Tun Mode" />
+                                                <Button
+                                                    Padding="8,4"
+                                                    Command="{Binding DataContext.DisconnectGroupCmd, ElementName=Root}"
+                                                    CommandParameter="{Binding}"
+                                                    Content="Disconnect"
+                                                    FontSize="11"
+                                                    ToolTip.Tip="Disable Tun &amp; Clear System Proxy" />
+                                                <Button
+                                                    Padding="6,4"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Command="{Binding DataContext.ToggleGroupExpandCmd, ElementName=Root}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip.Tip="Expand / Collapse">
+                                                    <Panel>
+                                                        <PathIcon
+                                                            Width="12"
+                                                            Height="12"
+                                                            Opacity="0.65"
+                                                            IsVisible="{Binding !IsExpanded}"
+                                                            Data="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z" />
+                                                        <PathIcon
+                                                            Width="12"
+                                                            Height="12"
+                                                            Opacity="0.65"
+                                                            IsVisible="{Binding IsExpanded}"
+                                                            Data="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" />
+                                                    </Panel>
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
 
                                         <!-- Expanded Group Items -->
                                         <ItemsControl
