@@ -659,12 +659,12 @@ public class SpeedtestService(Config config, Func<SpeedTestResult, Task> updateF
         await _updateFunc?.Invoke(new() { IndexId = indexId, IpInfo = ip });
     }
 
-    public async Task RunRealSpeedTestAsync(List<ProfileItem> selecteds, int concurrency = 2, CancellationToken ct = default)
+    public async Task RunRealSpeedTestAsync(List<ProfileItem> selecteds, int concurrency = 1, CancellationToken ct = default)
     {
         var lstSelected = await GetClearItem(ESpeedActionType.Speedtest, selecteds);
         var parallelOptions = new ParallelOptions
         {
-            MaxDegreeOfParallelism = Math.Max(1, concurrency),
+            MaxDegreeOfParallelism = 1,
             CancellationToken = ct,
         };
 
@@ -721,7 +721,7 @@ public class SpeedtestService(Config config, Func<SpeedTestResult, Task> updateF
     {
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, "https://speed.cloudflare.com/__down?bytes=2000000");
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://speed.cloudflare.com/__down?bytes=1048576");
             req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0");
             using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
             if (!resp.IsSuccessStatusCode) return -1;
@@ -748,7 +748,7 @@ public class SpeedtestService(Config config, Func<SpeedTestResult, Task> updateF
     {
         try
         {
-            var payload = new byte[262144];
+            var payload = new byte[524288];
             Array.Fill(payload, (byte)0x41);
             using var content = new ByteArrayContent(payload);
             content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
