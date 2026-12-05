@@ -664,7 +664,7 @@ public class SpeedtestService(Config config, Func<SpeedTestResult, Task> updateF
         var lstSelected = await GetClearItem(ESpeedActionType.Speedtest, selecteds);
         var parallelOptions = new ParallelOptions
         {
-            MaxDegreeOfParallelism = 1,
+            MaxDegreeOfParallelism = Math.Max(1, concurrency),
             CancellationToken = ct,
         };
 
